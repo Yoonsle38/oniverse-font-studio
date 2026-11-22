@@ -2,8 +2,11 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Oniverse Font & Sticker Studio v1.5</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0f172a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Oniverse Font & Sticker Studio v1.7</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://cdn.jsdelivr.net/npm/opentype.js@1.3.4/dist/opentype.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -28,7 +31,7 @@
 <header class="bg-slate-900/95 backdrop-blur border-b border-slate-800 sticky top-0 z-50 px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
   <div class="flex items-center gap-2.5">
     <span class="text-base sm:text-lg font-extrabold tracking-tight text-white">ONIVERSE FONT & STICKER STUDIO</span>
-    <span class="bg-rose-500 text-white text-xs font-bold px-2.5 py-0.5 rounded-full shadow-sm">v1.5</span>
+    <span class="bg-rose-500 text-white text-xs font-bold px-2.5 py-0.5 rounded-full shadow-sm">v1.7</span>
   </div>
   <div class="flex items-center gap-2 flex-wrap">
     <button onclick="saveProjectJSON()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold transition">💾 프로젝트 저장 (.json)</button>
@@ -194,10 +197,78 @@
 
 <footer class="fixed bottom-0 left-0 right-0 bg-slate-900/95 backdrop-blur border-t border-slate-800 px-4 sm:px-6 py-2 text-xs text-slate-400 flex justify-between items-center z-40">
   <span id="statusMsg">준비 완료. 문구를 입력하거나 프리셋을 선택해 보세요.</span>
-  <span class="hidden sm:inline">Oniverse Font & Sticker Engine v1.5</span>
+  <span class="hidden sm:inline">Oniverse Font & Sticker Engine v1.7 (APK-Ready)</span>
 </footer>
 
 <script>
+// ================= 0. PWA(APK 패키징) 자동 구성 로직 =================
+(function initPWA() {
+  // 1) 동적 SVG 앱 아이콘 및 Web App Manifest 주입 (PWABuilder APK 변환 필수 요건 충족)
+  const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="110" fill="#0f172a"/><circle cx="256" cy="256" r="190" fill="#f43f5e"/><text x="50%" y="56%" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-weight="900" font-size="220" fill="#ffffff">あ</text></svg>`;
+  const iconUrl = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(iconSvg)));
+
+  const manifestObj = {
+    name: 'Oniverse Font & Sticker Studio',
+    short_name: 'OniverseFont',
+    description: '태블릿 손글씨 폰트 및 스티커 소품 제작기',
+    start_url: './',
+    display: 'standalone',
+    background_color: '#0f172a',
+    theme_color: '#0f172a',
+    orientation: 'any',
+    icons: [
+      { src: iconUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
+      { src: iconUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
+    ]
+  };
+  const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+  const manifestLink = document.createElement('link');
+  manifestLink.rel = 'manifest';
+  manifestLink.href = URL.createObjectURL(manifestBlob);
+  document.head.appendChild(manifestLink);
+
+  // 2) 오프라인 Service Worker 동적 등록 (HTTPS 환경에서 PWABuilder 통과용)
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    const swCode = `
+      self.addEventListener('install', e => self.skipWaiting());
+      self.addEventListener('activate', e => e.waitUntil(clients.claim()));
+      self.addEventListener('fetch', e => e.respondWith(fetch(e.request).catch(() => caches.match(e.request))));
+    `;
+    const swBlob = new Blob([swCode], { type: 'application/javascript' });
+    navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+  }
+})();
+
+// 안드로이드 WebView / APK 및 태블릿 브라우저 통합 파일 저장 헬퍼
+async function triggerUniversalDownload(blob, filename, mimeType) {
+  // 1) 안드로이드 APK(WebView) 환경에서 파일 공유/저장 시트 지원 시 우선 시도
+  const isAndroidWebView = /Android/i.test(navigator.userAgent) && (/wv\)/i.test(navigator.userAgent) || window.matchMedia('(display-mode: standalone)').matches);
+  if (isAndroidWebView && navigator.canShare) {
+    try {
+      const file = new File([blob], filename, { type: mimeType });
+      if (navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: filename });
+        return;
+      }
+    } catch (e) {
+      // 사용자가 공유 창을 닫았거나 미지원 형식이면 아래 일반 다운로드로 폴백
+    }
+  }
+
+  // 2) 표준 다운로드 + Base64 DataURL 폴백
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.style.display = 'none';
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }, 1500);
+}
+
 // 전역 상태
 const glyphStore = {};
 let activeChars = [];
@@ -785,11 +856,10 @@ function exportTrimmedPNG(text, filenamePrefix = '', customStyle = null) {
   out.height = ch;
   out.getContext('2d').drawImage(tempCanvas, minX, minY, maxX - minX + 1, maxY - minY + 1, pad, pad, maxX - minX + 1, maxY - minY + 1);
 
-  const link = document.createElement('a');
   const safeName = text.replace(/[^a-zA-Z0-9가-힣ぁ-んァ-ヶ一-龥]/g, '_') || 'sticker';
-  link.download = `${filenamePrefix}${safeName}.png`;
-  link.href = out.toDataURL('image/png');
-  link.click();
+  out.toBlob((blob) => {
+    if (blob) triggerUniversalDownload(blob, `${filenamePrefix}${safeName}.png`, 'image/png');
+  }, 'image/png');
   return true;
 }
 
@@ -954,17 +1024,14 @@ function batchDownloadPhrases() {
 // 5. 프로젝트 JSON 저장/로드
 function saveProjectJSON() {
   const payload = {
-    version: '1.5',
+    version: '1.7',
     fontName: document.getElementById('fontName').value,
     sourceText: document.getElementById('sourceText').value,
     stickerPhrases,
     glyphStore
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `${payload.fontName}_project.json`;
-  a.click();
+  triggerUniversalDownload(blob, `${payload.fontName}_project.json`, 'application/json');
   showMessage('프로젝트 JSON 파일이 저장되었습니다.');
 }
 
@@ -1101,7 +1168,9 @@ function exportOTF() {
     glyphs
   });
 
-  font.download(`${rawName}.otf`);
+  const arrayBuffer = font.toArrayBuffer();
+  const otfBlob = new Blob([arrayBuffer], { type: 'font/otf' });
+  triggerUniversalDownload(otfBlob, `${rawName}.otf`, 'font/otf');
   showMessage(`'${rawName}.otf' 정식 폰트 파일(총 ${drawnChars.length}자 포함)이 생성되었습니다!`);
 }
 
