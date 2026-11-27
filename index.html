@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0f172a">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>Oniverse Font & Sticker Studio v1.8</title>
+<title>Oniverse Font & Sticker Studio v1.9</title>
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://cdn.jsdelivr.net/npm/opentype.js@1.3.4/dist/opentype.min.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Inter:wght@400;600;700;800&family=Jua&family=M+PLUS+Rounded+1c:wght@800;900&family=Nanum+Pen+Script&family=Yomogi&display=swap" rel="stylesheet">
@@ -121,6 +121,15 @@
 
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
       <!-- 왼쪽: 스타일 조절 패널 -->
+      <div class="lg:col-span-4 bg-slate-800/60 border border-slate-700/80 rounded-xl p-4 flex flex-col gap-3">
+        <div class="flex flex-col gap-1">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-semibold text-slate-300">현재 미리보기 문구 (수정 시 자동 유지)</label>
+            <span id="editingBadge" class="text-[11px] font-bold text-rose-400">리스트 #1 편집 중</span>
+          </div>
+          <input type="text" id="previewInput" value="了解！" oninput="onStyleOrTextChanged()" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-rose-500">
+        </div>
+
         <!-- 기본 내장 폰트 리스트 선택 및 사용자 파일 추가 -->
         <div class="bg-slate-900/90 border border-slate-700/80 rounded-lg p-2.5 flex flex-col gap-2">
           <div class="flex items-center justify-between gap-2 text-xs text-slate-300">
@@ -222,12 +231,50 @@
 
 <script>
 // ================= 0. PWA(APK 패키징) 자동 구성 로직 =================
-// ... existing code ... -->
-// 전역 상태
+(function initEmbeddedPWA() {
+  try {
+    const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0f172a"/><circle cx="256" cy="256" r="180" fill="#e11d48"/><text x="50%" y="55%" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-weight="900" font-size="220" fill="#ffffff">あ</text></svg>`;
+    const iconUrl = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgIcon)));
+
+    const manifest = {
+      name: "Oniverse Font & Sticker Studio",
+      short_name: "OniverseFont",
+      description: "손글씨 폰트 및 스티커 소품 제작 스튜디오",
+      start_url: location.href,
+      display: "standalone",
+      background_color: "#0f172a",
+      theme_color: "#0f172a",
+      orientation: "any",
+      icons: [
+        { src: iconUrl, sizes: "192x192", type: "image/svg+xml", purpose: "any maskable" },
+        { src: iconUrl, sizes: "512x512", type: "image/svg+xml", purpose: "any maskable" }
+      ]
+    };
+    const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+    const manifestLink = document.createElement('link');
+    manifestLink.rel = 'manifest';
+    manifestLink.href = URL.createObjectURL(manifestBlob);
+    document.head.appendChild(manifestLink);
+
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
+      const swCode = `
+        self.addEventListener('install', e => self.skipWaiting());
+        self.addEventListener('activate', e => e.waitUntil(clients.claim()));
+        self.addEventListener('fetch', e => {
+          e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+        });
+      `;
+      const swBlob = new Blob([swCode], { type: 'application/javascript' });
+      navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+    }
+  } catch (e) {}
+})();
+
+// ================= 1. 전역 상태 및 기본 서체 설정 =================
 const glyphStore = {};
 let activeChars = [];
-let activeDrawingChar = null; // 현재 드로잉 중인 글자 (타 칸 비활성화 제어용)
-let isTwoFingerScrolling = false; // 투포인트 제스처 스크롤 상태
+let activeDrawingChar = null;
+let isTwoFingerScrolling = false;
 let loadedCustomFontFamily = 'sans-serif';
 
 function onFontSelectChanged() {
@@ -283,7 +330,374 @@ function getDefaultStyle() {
     outerColor: '#ffffff'
   };
 }
-// ... existing code ... -->
+
+let stickerPhrases = [
+  { id: 1, text: '了解！', originalText: '了解！', checked: true, modified: false, style: getDefaultStyle() },
+  { id: 2, text: 'ありがとう！', originalText: 'ありがとう！', checked: true, modified: false, style: getDefaultStyle() },
+  { id: 3, text: 'ギャルヤッホー！', originalText: 'ギャルヤッホー！', checked: true, modified: false, style: getDefaultStyle() },
+  { id: 4, text: '待ってるよ！', originalText: '待ってるよ！', checked: true, modified: false, style: getDefaultStyle() }
+];
+let selectedPhraseId = 1;
+
+const PRESETS = {
+  hiragana: "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをんがぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽっゃゅょー",
+  katakana: "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲンガギグゲゴザジズゼゾダヂヅデドバビブベボパピプペポッャュョー",
+  lineTop10: "了解！\nありがとう！\nごめんね！\nお疲れ様！\nおはよ！\nおやすみ〜\nやったー！\n無理〜！\n待ってるよ！\n大好き！",
+  hangulBasic: "ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎㅏㅑㅓㅕㅗㅛㅜㅠㅡㅣ고마워미안사랑해화이팅안녕굿",
+  symbols: "0123456789!?！？〜・♡★♪"
+};
+
+function showMessage(msg) {
+  document.getElementById('statusMsg').textContent = msg;
+  const banner = document.getElementById('toastBanner');
+  banner.textContent = msg;
+  banner.classList.remove('hidden');
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(() => banner.classList.add('hidden'), 3200);
+}
+
+// 안드로이드 APK(WebView) 및 일반 브라우저 겸용 안전 다운로드 헬퍼
+async function triggerUniversalDownload(blob, filename) {
+  try {
+    const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
+    if (navigator.canShare && navigator.canShare({ files: [file] }) && /Android|iPhone|iPad/i.test(navigator.userAgent)) {
+      await navigator.share({ files: [file], title: filename });
+      return;
+    }
+  } catch (e) {}
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.style.display = 'none';
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    if (a.parentNode) document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }, 1500);
+}
+
+// ================= 2. 프리셋 및 문자 추출 =================
+function appendPreset(key) {
+  const textarea = document.getElementById('sourceText');
+  const presetText = PRESETS[key] || '';
+  const current = textarea.value.trim();
+  textarea.value = current ? current + '\n' + presetText : presetText;
+  extractChars();
+  showMessage(`프리셋 문자가 추가되었습니다.`);
+}
+
+function clearSourceText() {
+  document.getElementById('sourceText').value = '';
+  showMessage('1번 문구 입력창을 비웠습니다.');
+}
+
+function extractChars() {
+  const raw = document.getElementById('sourceText').value;
+  const unique = [];
+  for (const ch of raw) {
+    if (/\s/.test(ch)) continue;
+    if (!unique.includes(ch)) unique.push(ch);
+  }
+  activeChars = unique;
+  unique.forEach(ch => {
+    if (!glyphStore[ch]) glyphStore[ch] = [];
+  });
+  renderGlyphGrid();
+  updateCounters();
+  renderStickerPreview();
+}
+
+function clearUnusedChars() {
+  const keepSet = new Set(activeChars);
+  Object.keys(glyphStore).forEach(ch => {
+    if (!keepSet.has(ch)) delete glyphStore[ch];
+  });
+  renderGlyphGrid();
+  updateCounters();
+  showMessage('입력창에 없는 미사용 슬롯을 정리했습니다.');
+}
+
+function updateBrushLabel() {
+  const val = document.getElementById('brushSize').value;
+  document.getElementById('brushLabel').textContent = val + 'px';
+}
+
+function updateCounters() {
+  document.getElementById('totalCount').textContent = activeChars.length;
+  const drawn = activeChars.filter(ch => glyphStore[ch] && glyphStore[ch].length > 0).length;
+  document.getElementById('drawnCount').textContent = drawn;
+}
+
+// ================= 3. 개별 글자 드로잉 패드 & 투포인트/팜리젝션 제스처 =================
+function updatePadLockVisuals() {
+  const autoLock = document.getElementById('autoLockOtherPads').checked;
+  const statusEl = document.getElementById('activeFocusStatus');
+  const cards = document.querySelectorAll('[data-glyph-card]');
+
+  if (activeDrawingChar && autoLock) {
+    statusEl.textContent = `🔒 '${activeDrawingChar}' 칸 집중 입력 중 (타 칸 잠금)`;
+    statusEl.className = 'text-[11px] font-bold text-amber-400';
+  } else {
+    statusEl.textContent = '대기 중 (자유 입력)';
+    statusEl.className = 'text-[11px] font-semibold text-slate-400';
+  }
+
+  cards.forEach(card => {
+    const ch = card.getAttribute('data-glyph-card');
+    if (activeDrawingChar && autoLock && ch !== activeDrawingChar) {
+      card.classList.add('opacity-35', 'pointer-events-none', 'scale-[0.98]');
+      card.classList.remove('border-amber-400', 'ring-2', 'ring-amber-400/50');
+    } else if (activeDrawingChar === ch) {
+      card.classList.remove('opacity-35', 'pointer-events-none', 'scale-[0.98]');
+      card.classList.add('border-amber-400', 'ring-2', 'ring-amber-400/50');
+    } else {
+      card.classList.remove('opacity-35', 'pointer-events-none', 'scale-[0.98]', 'border-amber-400', 'ring-2', 'ring-amber-400/50');
+    }
+  });
+}
+
+function renderGlyphGrid() {
+  const grid = document.getElementById('glyphGrid');
+  grid.innerHTML = '';
+
+  activeChars.forEach(ch => {
+    const card = document.createElement('div');
+    card.setAttribute('data-glyph-card', ch);
+    card.className = 'bg-slate-800/80 border border-slate-700 rounded-xl p-2.5 flex flex-col items-center gap-2 transition-all duration-150';
+
+    const topBar = document.createElement('div');
+    topBar.className = 'w-full flex justify-between items-center text-xs px-1';
+    const charBadge = document.createElement('span');
+    charBadge.className = 'font-extrabold text-sm text-white';
+    charBadge.textContent = ch;
+
+    const btnWrap = document.createElement('div');
+    btnWrap.className = 'flex gap-1';
+
+    const undoBtn = document.createElement('button');
+    undoBtn.className = 'bg-slate-700 hover:bg-slate-600 text-slate-200 px-1.5 py-0.5 rounded text-[11px] transition';
+    undoBtn.textContent = '↩';
+    undoBtn.title = '마지막 획 취소';
+    undoBtn.onclick = () => {
+      if (glyphStore[ch] && glyphStore[ch].length > 0) {
+        glyphStore[ch].pop();
+        drawPadCanvas(canvas, ch);
+        updateCounters();
+        renderStickerPreview();
+      }
+    };
+
+    const clearBtn = document.createElement('button');
+    clearBtn.className = 'bg-slate-700 hover:bg-rose-600 text-slate-200 hover:text-white px-1.5 py-0.5 rounded text-[11px] transition';
+    clearBtn.textContent = '지움';
+    clearBtn.onclick = () => {
+      glyphStore[ch] = [];
+      drawPadCanvas(canvas, ch);
+      updateCounters();
+      renderStickerPreview();
+    };
+
+    btnWrap.append(undoBtn, clearBtn);
+    topBar.append(charBadge, btnWrap);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 150;
+    canvas.height = 150;
+    canvas.className = 'draw-pad w-full aspect-square bg-slate-950 border border-slate-700/80 rounded-lg';
+    canvas.dataset.char = ch;
+
+    bindPadEvents(canvas, ch);
+    drawPadCanvas(canvas, ch);
+
+    card.append(topBar, canvas);
+    grid.appendChild(card);
+  });
+}
+
+function bindPadEvents(canvas, ch) {
+  let drawing = false;
+  let currentStroke = null;
+  let lastTouchY = 0;
+
+  const getPos = (clientX, clientY) => {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    return {
+      x: (clientX - rect.left) * scaleX,
+      y: (clientY - rect.top) * scaleY
+    };
+  };
+
+  const finishStroke = () => {
+    if (drawing) {
+      drawing = false;
+      currentStroke = null;
+      updateCounters();
+      renderStickerPreview();
+    }
+    if (activeDrawingChar === ch) {
+      activeDrawingChar = null;
+      updatePadLockVisuals();
+    }
+  };
+
+  // 터치 이벤트 (투포인트 스크롤 + 단일 터치/펜 드로잉 분리)
+  canvas.addEventListener('touchstart', e => {
+    if (e.touches.length >= 2) {
+      // 두 손가락 터치 감지: 진행 중이던 점/획 즉시 취소하고 스크롤 모드 진입
+      if (drawing && currentStroke) {
+        const idx = glyphStore[ch].indexOf(currentStroke);
+        if (idx !== -1) glyphStore[ch].splice(idx, 1);
+        drawPadCanvas(canvas, ch);
+      }
+      drawing = false;
+      currentStroke = null;
+      isTwoFingerScrolling = true;
+      activeDrawingChar = null;
+      updatePadLockVisuals();
+      lastTouchY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+      return;
+    }
+
+    if (e.touches.length === 1 && !isTwoFingerScrolling) {
+      const autoLock = document.getElementById('autoLockOtherPads').checked;
+      if (autoLock && activeDrawingChar && activeDrawingChar !== ch) return;
+
+      e.preventDefault();
+      activeDrawingChar = ch;
+      updatePadLockVisuals();
+
+      drawing = true;
+      const t = e.touches[0];
+      const pos = getPos(t.clientX, t.clientY);
+      const size = parseInt(document.getElementById('brushSize').value, 10);
+      currentStroke = { size, points: [pos] };
+      glyphStore[ch].push(currentStroke);
+      drawPadCanvas(canvas, ch);
+    }
+  }, { passive: false });
+
+  canvas.addEventListener('touchmove', e => {
+    if (e.touches.length >= 2 || isTwoFingerScrolling) {
+      if (e.touches.length >= 2) {
+        const currentY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+        const deltaY = lastTouchY - currentY;
+        window.scrollBy(0, deltaY);
+        lastTouchY = currentY;
+      }
+      return;
+    }
+
+    if (!drawing || !currentStroke || e.touches.length !== 1) return;
+    e.preventDefault();
+    const t = e.touches[0];
+    const pos = getPos(t.clientX, t.clientY);
+    currentStroke.points.push(pos);
+    drawPadCanvas(canvas, ch);
+  }, { passive: false });
+
+  canvas.addEventListener('touchend', e => {
+    if (e.touches.length === 0) {
+      isTwoFingerScrolling = false;
+      finishStroke();
+    }
+  });
+  canvas.addEventListener('touchcancel', () => {
+    isTwoFingerScrolling = false;
+    finishStroke();
+  });
+
+  // 마우스 / 데스크톱 스타일러스 이벤트
+  canvas.addEventListener('mousedown', e => {
+    if (e.button !== 0) return;
+    const autoLock = document.getElementById('autoLockOtherPads').checked;
+    if (autoLock && activeDrawingChar && activeDrawingChar !== ch) return;
+
+    activeDrawingChar = ch;
+    updatePadLockVisuals();
+
+    drawing = true;
+    const pos = getPos(e.clientX, e.clientY);
+    const size = parseInt(document.getElementById('brushSize').value, 10);
+    currentStroke = { size, points: [pos] };
+    glyphStore[ch].push(currentStroke);
+    drawPadCanvas(canvas, ch);
+  });
+
+  canvas.addEventListener('mousemove', e => {
+    if (!drawing || !currentStroke) return;
+    const pos = getPos(e.clientX, e.clientY);
+    currentStroke.points.push(pos);
+    drawPadCanvas(canvas, ch);
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (drawing) finishStroke();
+  });
+}
+
+function redrawAllPads() {
+  document.querySelectorAll('canvas.draw-pad').forEach(cv => {
+    drawPadCanvas(cv, cv.dataset.char);
+  });
+}
+
+function drawPadCanvas(canvas, ch) {
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  // 십자 기준선 및 베이스라인
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, h);
+  ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2);
+  ctx.moveTo(0, h * 0.8); ctx.lineTo(w, h * 0.8);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 가이드 워터마크
+  if (document.getElementById('showGuide').checked) {
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.16)';
+    ctx.font = 'bold 94px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(ch, w / 2, h / 2 + 4);
+  }
+
+  // 스트로크 그리기
+  const strokes = glyphStore[ch] || [];
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#f8fafc';
+  ctx.fillStyle = '#f8fafc';
+
+  strokes.forEach(st => {
+    if (!st.points || st.points.length === 0) return;
+    ctx.lineWidth = st.size;
+    if (st.points.length === 1) {
+      ctx.beginPath();
+      ctx.arc(st.points[0].x, st.points[0].y, st.size / 2, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(st.points[0].x, st.points[0].y);
+      for (let i = 1; i < st.points.length; i++) {
+        ctx.lineTo(st.points[i].x, st.points[i].y);
+      }
+      ctx.stroke();
+    }
+  });
+}
+
+// ================= 4. 스티커 미리보기 & 개별 상태 유지 리스트 관리 =================
 function getCurrentEditorStyle() {
   return {
     scale: parseInt(document.getElementById('prevScale').value, 10),
@@ -332,7 +746,43 @@ function isStyleModified(style) {
     style.outerColor.toLowerCase() !== def.outerColor.toLowerCase()
   );
 }
-// ... existing code ... -->
+
+function onStyleOrTextChanged() {
+  const currentText = document.getElementById('previewInput').value;
+  const currentStyle = getCurrentEditorStyle();
+
+  if (selectedPhraseId !== null) {
+    const item = stickerPhrases.find(p => p.id === selectedPhraseId);
+    if (item) {
+      item.text = currentText;
+      item.style = currentStyle;
+      item.modified = (item.text !== item.originalText) || isStyleModified(item.style);
+      renderPhraseList();
+    }
+  }
+  renderStickerPreview(currentText, currentStyle);
+}
+
+function selectPhraseItem(id) {
+  const item = stickerPhrases.find(p => p.id === id);
+  if (!item) return;
+
+  selectedPhraseId = item.id;
+  document.getElementById('previewInput').value = item.text;
+  applyStyleToEditor(item.style);
+
+  const idx = stickerPhrases.findIndex(p => p.id === id);
+  document.getElementById('editingBadge').textContent = `리스트 #${idx + 1} 편집 중`;
+
+  renderPhraseList();
+  renderStickerPreview(item.text, item.style);
+}
+
+function renderStickerPreview(customText, customStyle) {
+  const canvas = document.getElementById('stickerCanvas');
+  const ctx = canvas.getContext('2d');
+  const text = customText !== undefined ? customText : document.getElementById('previewInput').value;
+
   const s = customStyle || getCurrentEditorStyle();
   const scale = s.scale / 100;
   const tracking = s.tracking;
@@ -343,15 +793,504 @@ function isStyleModified(style) {
   const fillColor = s.fillColor;
   const innerColor = s.innerColor;
   const outerColor = s.outerColor;
-// ... existing code ... -->
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!text) return;
+
+  const chars = Array.from(text);
+  const charWidths = chars.map(ch => (/\s/.test(ch) ? 45 * scale : 108 * scale));
+  const totalWidth = charWidths.reduce((a, b) => a + b, 0) + tracking * Math.max(0, chars.length - 1);
+
+  ctx.save();
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate(angle);
+
+  let cursorX = -totalWidth / 2;
+
+  const drawLayer = (strokeWidthAdd, color, isShadow) => {
+    let x = cursorX;
+    chars.forEach((ch, idx) => {
+      const cw = charWidths[idx];
+      const charCenterX = x + cw / 2;
+      const normX = totalWidth > 0 ? charCenterX / (totalWidth / 2) : 0;
+
+      const archOffsetY = archIntensity * (normX * normX) * 0.65 - (archIntensity * 0.25);
+      const archCharAngle = (archIntensity * 0.011) * normX;
+
+      const strokes = glyphStore[ch];
+      const useHandwriting = (renderMode === 'hybrid') && (strokes && strokes.length > 0);
+
+      ctx.save();
+      ctx.translate(charCenterX, archOffsetY);
+      ctx.rotate(archCharAngle);
+
+      if (isShadow) {
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+        ctx.shadowBlur = 10;
+        ctx.shadowOffsetX = 3;
+        ctx.shadowOffsetY = 5;
+      }
+
+      if (useHandwriting) {
+        ctx.translate(-75 * scale, -75 * scale);
+        ctx.scale(scale, scale);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+
+        strokes.forEach(st => {
+          if (!st.points || st.points.length === 0) return;
+          const lw = st.size + strokeWidthAdd;
+          ctx.lineWidth = lw;
+          if (st.points.length === 1) {
+            ctx.beginPath();
+            ctx.arc(st.points[0].x, st.points[0].y, lw / 2, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.beginPath();
+            ctx.moveTo(st.points[0].x, st.points[0].y);
+            for (let i = 1; i < st.points.length; i++) {
+              ctx.lineTo(st.points[i].x, st.points[i].y);
+            }
+            ctx.stroke();
+          }
+        });
       } else if (!/\s/.test(ch)) {
         ctx.font = `900 ${Math.round(92 * scale)}px ${activeFontFamily}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-// ... existing code ... -->
-// 5. 프로젝트 JSON 저장/로드
+        ctx.lineJoin = 'round';
+        if (strokeWidthAdd > 0) {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = strokeWidthAdd * scale;
+          ctx.strokeText(ch, 0, 4);
+        } else {
+          ctx.fillStyle = color;
+          ctx.fillText(ch, 0, 4);
+        }
+      }
+      ctx.restore();
+      x += cw + tracking;
+    });
+  };
+
+  drawLayer(18, outerColor, true);
+  drawLayer(8, innerColor, false);
+  drawLayer(0, fillColor, false);
+
+  ctx.restore();
+}
+
+function getTrimmedStickerBlob() {
+  return new Promise(resolve => {
+    const src = document.getElementById('stickerCanvas');
+    const ctx = src.getContext('2d');
+    const imgData = ctx.getImageData(0, 0, src.width, src.height);
+    const { data, width, height } = imgData;
+
+    let minX = width, minY = height, maxX = 0, maxY = 0;
+    let found = false;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        if (data[(y * width + x) * 4 + 3] > 0) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+          found = true;
+        }
+      }
+    }
+
+    if (!found) {
+      resolve(null);
+      return;
+    }
+
+    const pad = 12;
+    minX = Math.max(0, minX - pad);
+    minY = Math.max(0, minY - pad);
+    maxX = Math.min(width - 1, maxX + pad);
+    maxY = Math.min(height - 1, maxY + pad);
+
+    const out = document.createElement('canvas');
+    out.width = maxX - minX + 1;
+    out.height = maxY - minY + 1;
+    out.getContext('2d').drawImage(src, minX, minY, out.width, out.height, 0, 0, out.width, out.height);
+
+    out.toBlob(blob => resolve(blob), 'image/png');
+  });
+}
+
+async function downloadCurrentStickerPNG() {
+  const blob = await getTrimmedStickerBlob();
+  if (!blob) {
+    showMessage('출력할 스티커 이미지가 비어 있습니다.');
+    return;
+  }
+  const rawName = document.getElementById('previewInput').value.trim() || 'sticker';
+  const safeName = rawName.replace(/[\\/:*?"<>|]/g, '_');
+  await triggerUniversalDownload(blob, `${safeName}.png`);
+  showMessage(`'${safeName}.png' 파일이 저장되었습니다.`);
+}
+
+// 문구 리스트 UI 및 일괄 추출 로직
+function renderPhraseList() {
+  const container = document.getElementById('phraseListContainer');
+  document.getElementById('phraseListCount').textContent = stickerPhrases.length;
+  container.innerHTML = '';
+
+  if (stickerPhrases.length === 0) {
+    container.innerHTML = `<div class="text-xs text-slate-500 text-center py-4">등록된 문구가 없습니다. 위 입력창에서 문구를 추가하거나 1번 입력창에서 가져오세요.</div>`;
+    return;
+  }
+
+  stickerPhrases.forEach((item, index) => {
+    const isSelected = (item.id === selectedPhraseId);
+    const row = document.createElement('div');
+    row.className = `flex items-center justify-between gap-2 px-3 py-2 rounded-lg border transition cursor-pointer ${
+      isSelected
+        ? 'bg-rose-950/35 border-rose-500/80 shadow-sm'
+        : 'bg-slate-900/90 border-slate-800 hover:border-slate-600'
+    }`;
+
+    row.onclick = (e) => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON') return;
+      selectPhraseItem(item.id);
+    };
+
+    const left = document.createElement('div');
+    left.className = 'flex items-center gap-2.5 flex-1 min-w-0';
+
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = item.checked;
+    cb.className = 'accent-rose-500 rounded cursor-pointer';
+    cb.onchange = () => { item.checked = cb.checked; };
+
+    const numBadge = document.createElement('span');
+    numBadge.className = `text-[11px] font-mono ${isSelected ? 'text-rose-400 font-bold' : 'text-slate-500'}`;
+    numBadge.textContent = String(index + 1).padStart(2, '0');
+
+    const label = document.createElement('span');
+    label.className = `text-xs font-semibold truncate ${isSelected ? 'text-white' : 'text-slate-200'}`;
+    label.textContent = item.text || '(빈 문구)';
+
+    left.append(cb, numBadge, label);
+
+    if (item.modified) {
+      const modBadge = document.createElement('span');
+      modBadge.className = 'shrink-0 bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold px-1.5 py-0.5 rounded';
+      modBadge.textContent = '수정됨';
+      left.appendChild(modBadge);
+    }
+
+    const actions = document.createElement('div');
+    actions.className = 'flex items-center gap-1.5 shrink-0';
+
+    const saveOneBtn = document.createElement('button');
+    saveOneBtn.className = 'bg-rose-600/80 hover:bg-rose-500 text-white px-2 py-1 rounded text-[11px] font-semibold transition';
+    saveOneBtn.textContent = 'PNG';
+    saveOneBtn.onclick = async () => {
+      selectPhraseItem(item.id);
+      await downloadCurrentStickerPNG();
+    };
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 'bg-slate-800 hover:bg-red-900/80 text-slate-400 hover:text-red-300 px-2 py-1 rounded text-[11px] transition';
+    delBtn.textContent = '✕';
+    delBtn.onclick = () => {
+      stickerPhrases = stickerPhrases.filter(p => p.id !== item.id);
+      if (selectedPhraseId === item.id) {
+        if (stickerPhrases.length > 0) {
+          selectPhraseItem(stickerPhrases[0].id);
+        } else {
+          selectedPhraseId = null;
+          document.getElementById('editingBadge').textContent = '자유 편집 모드';
+        }
+      }
+      renderPhraseList();
+    };
+
+    actions.append(saveOneBtn, delBtn);
+    row.append(left, actions);
+    container.appendChild(row);
+  });
+}
+
+function addPhraseToList() {
+  const input = document.getElementById('newPhraseInput');
+  const val = input.value.trim();
+  if (!val) return;
+  const newId = Date.now() + Math.random();
+  stickerPhrases.push({
+    id: newId,
+    text: val,
+    originalText: val,
+    checked: true,
+    modified: false,
+    style: getDefaultStyle()
+  });
+  input.value = '';
+  selectPhraseItem(newId);
+  showMessage(`'${val}' 문구가 리스트에 추가되었습니다.`);
+}
+
+function clearPhraseList() {
+  if (stickerPhrases.length === 0) return;
+  stickerPhrases = [];
+  selectedPhraseId = null;
+  document.getElementById('editingBadge').textContent = '자유 편집 모드';
+  renderPhraseList();
+  showMessage('스티커 문구 리스트를 전체 초기화했습니다.');
+}
+
+function syncListFromSource() {
+  const lines = document.getElementById('sourceText').value
+    .split('\n')
+    .map(l => l.trim())
+    .filter(l => l.length > 0);
+  if (lines.length === 0) {
+    showMessage('1번 입력창에 가져올 문구가 없습니다.');
+    return;
+  }
+  const existingTexts = new Set(stickerPhrases.map(p => p.text));
+  let added = 0;
+  lines.forEach((line, idx) => {
+    if (!existingTexts.has(line)) {
+      stickerPhrases.push({
+        id: Date.now() + idx + Math.random(),
+        text: line,
+        originalText: line,
+        checked: true,
+        modified: false,
+        style: getDefaultStyle()
+      });
+      existingTexts.add(line);
+      added++;
+    }
+  });
+  if (selectedPhraseId === null && stickerPhrases.length > 0) {
+    selectPhraseItem(stickerPhrases[0].id);
+  } else {
+    renderPhraseList();
+  }
+  showMessage(`1번 입력창에서 새 문구 ${added}개를 리스트에 추가했습니다.`);
+}
+
+async function batchDownloadPhrases() {
+  const targets = stickerPhrases.filter(p => p.checked && p.text.trim().length > 0);
+  if (targets.length === 0) {
+    showMessage('일괄 다운로드할 문구가 체크되어 있지 않습니다.');
+    return;
+  }
+
+  showMessage(`총 ${targets.length}개 스티커 문구 PNG 일괄 추출 시작...`);
+  for (let i = 0; i < targets.length; i++) {
+    const item = targets[i];
+    renderStickerPreview(item.text, item.style);
+    const blob = await getTrimmedStickerBlob();
+    if (blob) {
+      const idxPrefix = String(i + 1).padStart(2, '0');
+      const safeName = item.text.replace(/[\\/:*?"<>|]/g, '_');
+      await triggerUniversalDownload(blob, `${idxPrefix}_${safeName}.png`);
+      await new Promise(r => setTimeout(r, 320));
+    }
+  }
+
+  if (selectedPhraseId !== null) {
+    const currentItem = stickerPhrases.find(p => p.id === selectedPhraseId);
+    if (currentItem) renderStickerPreview(currentItem.text, currentItem.style);
+  }
+  showMessage(`완료! ${targets.length}개의 투명 PNG 스티커 소품이 다운로드되었습니다.`);
+}
+
+// ================= 5. 프로젝트 JSON 저장/로드 =================
 function saveProjectJSON() {
   const payload = {
     version: '1.9',
     fontName: document.getElementById('fontName').value,
-// ... existing code ... -->
+    sourceText: document.getElementById('sourceText').value,
+    glyphStore,
+    stickerPhrases
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const name = (payload.fontName || 'oniverse_font') + '.json';
+  triggerUniversalDownload(blob, name);
+  showMessage('손글씨 및 문구 리스트 프로젝트(.json)가 저장되었습니다.');
+}
+
+function loadProjectJSON(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const data = JSON.parse(e.target.result);
+      if (data.fontName) document.getElementById('fontName').value = data.fontName;
+      if (data.sourceText) document.getElementById('sourceText').value = data.sourceText;
+      Object.keys(glyphStore).forEach(k => delete glyphStore[k]);
+      Object.assign(glyphStore, data.glyphStore || {});
+      if (Array.isArray(data.stickerPhrases)) {
+        stickerPhrases = data.stickerPhrases.map(p => ({
+          ...p,
+          originalText: p.originalText !== undefined ? p.originalText : p.text,
+          modified: Boolean(p.modified),
+          style: { ...getDefaultStyle(), ...(p.style || {}) }
+        }));
+      }
+      extractChars();
+      if (stickerPhrases.length > 0) {
+        selectPhraseItem(stickerPhrases[0].id);
+      } else {
+        renderPhraseList();
+      }
+      showMessage('프로젝트 파일을 성공적으로 불러왔습니다.');
+    } catch (err) {
+      showMessage('올바른 프로젝트 JSON 파일이 아닙니다.');
+    }
+  };
+  reader.readAsText(file);
+  event.target.value = '';
+}
+
+// ================= 6. 진짜 벡터 OTF 폰트 컴파일 & 다운로드 =================
+function exportOTF() {
+  if (typeof opentype === 'undefined') {
+    showMessage('폰트 엔진(opentype.js) 로딩 중입니다. 잠시 후 다시 시도하세요.');
+    return;
+  }
+
+  const fontName = (document.getElementById('fontName').value.trim() || 'GoshikoniHand').replace(/[^a-zA-Z0-9_-]/g, '');
+  const unitsPerEm = 1000;
+  const ascender = 800;
+  const descender = -200;
+
+  const notdefGlyph = new opentype.Glyph({
+    name: '.notdef',
+    unicode: 0,
+    advanceWidth: 650,
+    path: new opentype.Path()
+  });
+
+  const spaceGlyph = new opentype.Glyph({
+    name: 'space',
+    unicode: 32,
+    advanceWidth: 420,
+    path: new opentype.Path()
+  });
+
+  const glyphs = [notdefGlyph, spaceGlyph];
+  let compiledCount = 0;
+
+  activeChars.forEach(ch => {
+    const strokes = glyphStore[ch];
+    if (!strokes || strokes.length === 0) return;
+
+    const path = new opentype.Path();
+    const scale = unitsPerEm / 150;
+
+    strokes.forEach(st => {
+      if (!st.points || st.points.length === 0) return;
+      const halfThick = (st.size * scale) * 0.42;
+
+      if (st.points.length === 1) {
+        const cx = st.points[0].x * scale;
+        const cy = ascender - (st.points[0].y * scale);
+        addCircleToPath(path, cx, cy, halfThick);
+      } else {
+        const leftPts = [];
+        const rightPts = [];
+
+        for (let i = 0; i < st.points.length; i++) {
+          const p = st.points[i];
+          const prev = st.points[Math.max(0, i - 1)];
+          const next = st.points[Math.min(st.points.length - 1, i + 1)];
+
+          let dx = next.x - prev.x;
+          let dy = next.y - prev.y;
+          const len = Math.hypot(dx, dy) || 1;
+          dx /= len;
+          dy /= len;
+
+          const nx = -dy;
+          const ny = dx;
+
+          const cx = p.x * scale;
+          const cy = ascender - (p.y * scale);
+
+          leftPts.push({ x: cx + nx * halfThick, y: cy - ny * halfThick });
+          rightPts.push({ x: cx - nx * halfThick, y: cy + ny * halfThick });
+        }
+
+        path.moveTo(leftPts[0].x, leftPts[0].y);
+        for (let i = 1; i < leftPts.length; i++) {
+          path.lineTo(leftPts[i].x, leftPts[i].y);
+        }
+        for (let i = rightPts.length - 1; i >= 0; i--) {
+          path.lineTo(rightPts[i].x, rightPts[i].y);
+        }
+        path.close();
+
+        const startX = st.points[0].x * scale;
+        const startY = ascender - (st.points[0].y * scale);
+        const endX = st.points[st.points.length - 1].x * scale;
+        const endY = ascender - (st.points[st.points.length - 1].y * scale);
+        addCircleToPath(path, startX, startY, halfThick);
+        addCircleToPath(path, endX, endY, halfThick);
+      }
+    });
+
+    const codePoint = ch.codePointAt(0);
+    glyphs.push(new opentype.Glyph({
+      name: 'uni' + codePoint.toString(16).toUpperCase().padStart(4, '0'),
+      unicode: codePoint,
+      advanceWidth: 820,
+      path
+    }));
+    compiledCount++;
+  });
+
+  if (compiledCount === 0) {
+    showMessage('먼저 최소 1글자 이상 손글씨를 그려주세요!');
+    return;
+  }
+
+  const font = new opentype.Font({
+    familyName: fontName,
+    styleName: 'Regular',
+    unitsPerEm,
+    ascender,
+    descender,
+    glyphs
+  });
+
+  const arrayBuffer = font.toArrayBuffer();
+  const blob = new Blob([arrayBuffer], { type: 'font/otf' });
+  triggerUniversalDownload(blob, `${fontName}.otf`);
+  showMessage(`성공! '${fontName}.otf' (${compiledCount}자 포함) 파일이 생성되었습니다.`);
+}
+
+function addCircleToPath(path, cx, cy, r) {
+  const k = 0.5522847498 * r;
+  path.moveTo(cx, cy + r);
+  path.bezierCurveTo(cx + k, cy + r, cx + r, cy + k, cx + r, cy);
+  path.bezierCurveTo(cx + r, cy - k, cx + k, cy - r, cx, cy - r);
+  path.bezierCurveTo(cx - k, cy - r, cx - r, cy - k, cx - r, cy);
+  path.bezierCurveTo(cx - r, cy + k, cx - k, cy + r, cx, cy + r);
+  path.close();
+}
+
+// 초기 실행
+window.addEventListener('DOMContentLoaded', () => {
+  extractChars();
+  if (stickerPhrases.length > 0) {
+    selectPhraseItem(stickerPhrases[0].id);
+  } else {
+    renderPhraseList();
+  }
+});
+</script>
+</body>
+</html>
