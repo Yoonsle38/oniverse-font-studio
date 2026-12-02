@@ -1,1296 +1,881 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<meta name="theme-color" content="#0f172a">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<title>Oniverse Font & Sticker Studio v1.9</title>
-<script src="https://cdn.tailwindcss.com"></script>
-<script src="https://cdn.jsdelivr.net/npm/opentype.js@1.3.4/dist/opentype.min.js"></script>
-<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Inter:wght@400;600;700;800&family=Jua&family=M+PLUS+Rounded+1c:wght@800;900&family=Nanum+Pen+Script&family=Yomogi&display=swap" rel="stylesheet">
-<style>
-  body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Malgun Gothic", "Meiryo", sans-serif; }
-  canvas.draw-pad { touch-action: none; cursor: crosshair; }
-  .checker-bg {
-    background-image:
-      linear-gradient(45deg, #1e293b 25%, transparent 25%),
-      linear-gradient(-45deg, #1e293b 25%, transparent 25%),
-      linear-gradient(45deg, transparent 75%, #1e293b 75%),
-      linear-gradient(-45deg, transparent 75%, #1e293b 75%);
-    background-size: 20px 20px;
-    background-position: 0 0, 0 10px, 10px -10px, -10px 0;
-    background-color: #0f172a;
-  }
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title> Oniverse Sticker Slicer Lite — 웹 맛보기 스튜디오</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      background-color: #090d16;
+      color: #f3f4f6;
+      font-family: 'Inter', 'Malgun Gothic', sans-serif;
+    }
+    .checker-bg {
+      background-image: linear-gradient(45deg, #1e293b 25%, transparent 25%),
+        linear-gradient(-45deg, #1e293b 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #1e293b 75%),
+        linear-gradient(-45deg, transparent 75%, #1e293b 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+      background-color: #0f172a;
+    }
+    canvas {
+      image-rendering: pixelated;
+    }
+    /* 커스텀 스크롤바 */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+  </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen pb-14 selection:bg-rose-500 selection:text-white">
-
-<!-- 상단 헤더 -->
-<header class="bg-slate-900/95 backdrop-blur border-b border-slate-800 sticky top-0 z-50 px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
-  <div class="flex items-center gap-2.5">
-    <span class="text-base sm:text-lg font-extrabold tracking-tight text-white">ONIVERSE FONT & STICKER STUDIO</span>
-    <span class="bg-rose-500 text-white text-xs font-bold px-2.5 py-0.5 rounded-full shadow-sm">v1.9</span>
-  </div>
-  <div class="flex items-center gap-2 flex-wrap">
-    <button onclick="saveProjectJSON()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold transition">💾 프로젝트 저장 (.json)</button>
-    <button onclick="document.getElementById('jsonLoader').click()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold transition">📂 불러오기</button>
-    <input type="file" id="jsonLoader" accept=".json" class="hidden" onchange="loadProjectJSON(event)">
-    <button onclick="exportOTF()" class="bg-rose-600 hover:bg-rose-500 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold shadow-md shadow-rose-900/30 transition">⚡ OTF 폰트 생성 (.otf)</button>
-  </div>
-</header>
-
-<!-- 알림 메시지 배너 -->
-<div id="toastBanner" class="hidden fixed top-16 right-4 z-50 bg-slate-800 border border-rose-500/60 text-white px-4 py-2.5 rounded-xl shadow-xl text-xs font-semibold"></div>
-
-<main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col gap-6">
-
-  <!-- 1단계: 문자셋 프리셋 & 문구 입력 -->
-  <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
-    <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
-      <h2 class="text-base font-bold text-white">1. 문자셋 프리셋 추가 & 스티커 문구 입력</h2>
-      <span class="text-xs text-slate-400">필요한 프리셋 버튼을 누르거나 문구를 입력하면 중복 없는 글자 슬롯이 자동 생성됩니다.</span>
+<body class="min-h-screen lg:h-screen flex flex-col lg:overflow-hidden select-none">
+  <!-- 상단 마스터 헤더 -->
+  <header class="bg-slate-900 border-b border-slate-800 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+    <div class="flex items-center gap-2.5 flex-wrap">
+      <h1 class="text-base font-bold text-white tracking-tight">Oniverse Sticker Slicer</h1>
+      <span class="text-xs font-bold bg-sky-950 text-sky-400 border border-sky-800/60 px-2.5 py-0.5 rounded-full">
+        Lite 맛보기 · 1단계 핵심판
+      </span>
+      <label class="bg-sky-600 hover:bg-sky-500 active:scale-95 transition text-white text-xs font-bold px-3.5 py-1.5 rounded-lg cursor-pointer shadow">
+        📂 시트 이미지 열기
+        <input type="file" id="inpSheetFile" accept="image/*" class="hidden" onchange="SlicerLite.loadSheetFile(event)" />
+      </label>
+      <button onclick="SlicerLite.loadDemoSheet()" class="bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-xs font-semibold px-3 py-1.5 rounded-lg transition">
+        ✨ 샘플 시트로 바로 체험
+      </button>
     </div>
 
-    <!-- 원클릭 프리셋 바 -->
-    <div class="flex flex-wrap items-center gap-2 mb-3 pb-3 border-b border-slate-800/80">
-      <span class="text-xs font-semibold text-slate-400 mr-1">원클릭 프리셋:</span>
-      <button onclick="appendPreset('hiragana')" class="bg-slate-800 hover:bg-indigo-600/80 border border-slate-700 hover:border-indigo-500 text-slate-200 px-2.5 py-1 rounded-lg text-xs font-medium transition">+ 히라가나 (46자)</button>
-      <button onclick="appendPreset('katakana')" class="bg-slate-800 hover:bg-indigo-600/80 border border-slate-700 hover:border-indigo-500 text-slate-200 px-2.5 py-1 rounded-lg text-xs font-medium transition">+ 가타카나 (46자)</button>
-      <button onclick="appendPreset('lineTop10')" class="bg-slate-800 hover:bg-rose-600/80 border border-slate-700 hover:border-rose-500 text-slate-200 px-2.5 py-1 rounded-lg text-xs font-medium transition">+ 일본 라인 TOP10 문구</button>
-      <button onclick="appendPreset('hangulBasic')" class="bg-slate-800 hover:bg-emerald-600/80 border border-slate-700 hover:border-emerald-500 text-slate-200 px-2.5 py-1 rounded-lg text-xs font-medium transition">+ 한글 기초 자모</button>
-      <button onclick="appendPreset('symbols')" class="bg-slate-800 hover:bg-amber-600/80 border border-slate-700 hover:border-amber-500 text-slate-200 px-2.5 py-1 rounded-lg text-xs font-medium transition">+ 숫자 · 기호</button>
+    <div class="flex items-center gap-2">
+      <button onclick="SlicerLite.exportAllZip()" class="bg-rose-600 hover:bg-rose-500 active:scale-95 transition text-white text-xs font-bold px-3.5 py-1.5 rounded-lg shadow">
+        📦 전체 슬롯 ZIP 일괄저장
+      </button>
     </div>
+  </header>
 
-    <div class="flex flex-col md:flex-row gap-3">
-      <textarea id="sourceText" rows="3" placeholder="스티커에 들어갈 문구들을 줄바꿈으로 구분해 입력하세요." class="flex-1 bg-slate-950 border border-slate-800 focus:border-rose-500 focus:outline-none rounded-xl p-3 text-sm text-slate-100 leading-relaxed">了解！
-ありがとう！
-ギャルヤッホー！
-待ってるよ！
-ㅇㅋ! 고마워!</textarea>
-      <div class="flex flex-col justify-between gap-2 min-w-[200px]">
-        <div class="flex items-center justify-between gap-2 text-xs text-slate-300 bg-slate-950 border border-slate-800 px-3 py-2 rounded-lg">
-          <span>폰트명:</span>
-          <input type="text" id="fontName" value="GoshikoniHand" class="bg-transparent text-right font-semibold text-white w-28 focus:outline-none">
-        </div>
-        <button onclick="extractChars()" class="bg-blue-600 hover:bg-blue-500 text-white py-2 px-3 rounded-lg text-xs font-bold transition shadow">글자 슬롯 추출 / 갱신</button>
-        <div class="flex gap-1.5">
-          <button onclick="clearUnusedChars()" class="flex-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 py-1.5 px-2 rounded-lg text-xs font-medium transition">미포함 정리</button>
-          <button onclick="clearSourceText()" class="flex-1 bg-slate-800 hover:bg-red-950/70 border border-slate-700 hover:border-red-700/70 text-slate-300 hover:text-red-300 py-1.5 px-2 rounded-lg text-xs font-medium transition">입력창 지우기</button>
+  <!-- 1단계 3단 워크스페이스 -->
+  <main class="flex-1 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden p-2.5 gap-2.5">
+    <!-- [좌측] 시트 분할 가이드 -->
+    <section class="flex-1 min-h-[300px] bg-slate-900 rounded-xl border border-slate-800 p-2.5 flex flex-col">
+      <div class="flex justify-between items-center mb-2">
+        <span class="text-xs font-bold text-sky-400">■ 시트 분할 가이드 (노란 선 드래그 / 슬롯 클릭)</span>
+        <button onclick="SlicerLite.resetGridLines()" class="text-xs bg-slate-800 hover:bg-slate-700 px-2.5 py-1 rounded-lg text-slate-300 transition">
+          균등 초기화
+        </button>
+      </div>
+      <div class="flex-1 bg-slate-950 rounded-lg border border-slate-800/80 flex items-center justify-center overflow-hidden relative">
+        <canvas id="sheetCanvas" class="max-w-full max-h-full cursor-pointer"></canvas>
+      </div>
+    </section>
+
+    <!-- [중앙] 선택 슬롯 미리보기 & 개별 정렬 -->
+    <section class="w-full lg:w-[375px] bg-slate-900 rounded-xl border border-slate-800 p-2.5 flex flex-col shrink-0">
+      <div class="flex justify-between items-center mb-2">
+        <span id="lblSlotInfo" class="text-xs font-bold text-amber-400">슬롯 #01 (370×320)</span>
+        <div class="flex items-center gap-1 bg-slate-950 p-0.5 rounded-lg border border-slate-800">
+          <button data-bg="checker" onclick="SlicerLite.setBgMode('checker')" class="bg-mode-btn bg-sky-600 text-white text-[11px] font-bold px-2 py-0.5 rounded-md">투명</button>
+          <button data-bg="white" onclick="SlicerLite.setBgMode('white')" class="bg-mode-btn text-slate-300 text-[11px] font-bold px-2 py-0.5 rounded-md">화이트</button>
+          <button data-bg="black" onclick="SlicerLite.setBgMode('black')" class="bg-mode-btn text-slate-300 text-[11px] font-bold px-2 py-0.5 rounded-md">블랙</button>
         </div>
       </div>
-    </div>
-  </section>
 
-  <!-- 2단계: 글자별 손글씨 드로잉 패드 -->
-  <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
-    <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
-      <h2 class="text-base font-bold text-white">2. 손글씨 드로잉 패드 (<span id="drawnCount" class="text-emerald-400">0</span> / <span id="totalCount">0</span>자 작성됨)</h2>
-      <span class="text-xs text-slate-400">한 손가락/펜: 그리기 · 두 손가락 터치: 화면 스크롤 · 그리는 중 타 칸 자동 잠금</span>
-    </div>
-
-    <div class="flex flex-wrap items-center justify-between gap-4 bg-slate-800/70 border border-slate-700/70 px-4 py-2.5 rounded-xl mb-4 text-xs">
-      <div class="flex flex-wrap items-center gap-4">
-        <label class="flex items-center gap-2 font-medium text-slate-200">
-          브러시 굵기:
-          <input type="range" id="brushSize" min="4" max="20" value="11" oninput="updateBrushLabel()" class="accent-rose-500">
-          <span id="brushLabel" class="w-9 text-rose-400 font-bold">11px</span>
-        </label>
-        <label class="flex items-center gap-1.5 font-medium text-slate-200 cursor-pointer">
-          <input type="checkbox" id="showGuide" checked onchange="redrawAllPads()" class="accent-rose-500 rounded">
-          가이드 글자 워터마크 표시
-        </label>
-        <label class="flex items-center gap-1.5 font-medium text-amber-300 cursor-pointer" title="활성화 시 현재 그리는 칸 외의 다른 칸 터치를 완전히 차단합니다">
-          <input type="checkbox" id="autoLockOtherPads" checked class="accent-amber-500 rounded">
-          드로잉 중 팜 리젝션(비활성화)
-        </label>
+      <!-- 미리보기 스테이지 -->
+      <div id="pvBox" class="h-[260px] lg:flex-1 checker-bg rounded-lg border border-slate-800 flex items-center justify-center overflow-hidden relative p-3">
+        <canvas id="previewCanvas" class="max-w-full max-h-full border-2 border-dashed border-rose-500 shadow-lg"></canvas>
       </div>
-      <div id="activeFocusStatus" class="text-[11px] font-semibold text-slate-400">대기 중 (자유 입력)</div>
-    </div>
 
-    <div id="glyphGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 gap-3.5"></div>
-  </section>
+      <!-- 슬롯 이동 & 저장 -->
+      <div class="flex gap-1.5 mt-2">
+        <button onclick="SlicerLite.stepSlot(-1)" class="bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg text-xs font-semibold">◀ 이전</button>
+        <button onclick="SlicerLite.exportSinglePng()" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-1.5 rounded-lg text-xs shadow">
+          💾 현재 슬롯 PNG 저장
+        </button>
+        <button onclick="SlicerLite.stepSlot(1)" class="bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg text-xs font-semibold">다음 ▶</button>
+      </div>
 
-  <!-- 3단계: 실시간 미리보기 & 문구 리스트 일괄 PNG 추출 -->
-  <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-lg">
-    <div class="flex flex-wrap justify-between items-center gap-2 mb-4">
-      <h2 class="text-base font-bold text-white">3. 소품형 스티커 텍스트 미리보기 & 리스트 일괄 추출</h2>
-      <span class="text-xs text-slate-400">이중 외곽선과 아치형 곡선을 적용해 투명 배경 PNG 소품으로 한 번에 뽑아낼 수 있습니다.</span>
-    </div>
+      <!-- 선택 슬롯 개별 위치/배율 보정 -->
+      <div class="mt-2.5 bg-slate-800/60 border border-slate-700/80 rounded-lg p-2.5 space-y-1.5 text-xs">
+        <div class="flex justify-between items-center">
+          <span class="font-bold text-slate-300">선택 슬롯 개별 위치 · 배율 보정</span>
+          <button onclick="SlicerLite.resetCurrentSlotTf()" class="text-[11px] text-sky-400 hover:underline">초기화</button>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="w-14 text-slate-400">가로(X)</span>
+          <input id="inpSlotDx" type="range" min="-150" max="150" value="0" oninput="SlicerLite.onSlotTfChange()" class="flex-1 accent-sky-500" />
+          <span id="valSlotDx" class="w-10 text-right font-mono text-sky-400">0px</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="w-14 text-slate-400">세로(Y)</span>
+          <input id="inpSlotDy" type="range" min="-150" max="150" value="0" oninput="SlicerLite.onSlotTfChange()" class="flex-1 accent-sky-500" />
+          <span id="valSlotDy" class="w-10 text-right font-mono text-sky-400">0px</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span class="w-14 text-slate-400">개별배율</span>
+          <input id="inpSlotScale" type="range" min="0.4" max="2.0" step="0.05" value="1.0" oninput="SlicerLite.onSlotTfChange()" class="flex-1 accent-sky-500" />
+          <span id="valSlotScale" class="w-10 text-right font-mono text-sky-400">1.00x</span>
+        </div>
+      </div>
+    </section>
 
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      <!-- 왼쪽: 스타일 조절 패널 -->
-      <div class="lg:col-span-4 bg-slate-800/60 border border-slate-700/80 rounded-xl p-4 flex flex-col gap-3">
-        <div class="flex flex-col gap-1">
+    <!-- [우측] 1단계 핵심 컨트롤 패널 -->
+    <aside class="w-full lg:w-[375px] bg-slate-900 rounded-xl border border-slate-800 p-3 overflow-y-auto space-y-3 shrink-0 text-xs">
+      <!-- [1] 플랫폼 규격 & X*X 행/열 배열 -->
+      <div class="bg-slate-800/60 p-3 rounded-xl border border-slate-700/80 space-y-2.5">
+        <div class="font-bold text-sky-400">[1] 카톡 · 라인 규격 & X×X 행/열 배열</div>
+        <select id="selPreset" onchange="SlicerLite.applyPreset()" class="w-full bg-slate-950 border border-slate-700 px-2.5 py-1.5 rounded-lg text-slate-100 font-semibold">
+          <option value="line_15">LINE 스티커 (370×320 | 3×5)</option>
+          <option value="kakao_24">카카오톡 멈티 (360×360 | 4×6)</option>
+          <option value="kakao_32">카카오톡 대형 (360×360 | 4×8)</option>
+          <option value="ogq_12">OGQ 마켓 (740×640 | 3×4)</option>
+        </select>
+
+        <div class="grid grid-cols-2 gap-2">
+          <label class="flex items-center justify-between bg-slate-950/70 px-2.5 py-1.5 rounded-lg border border-slate-800">
+            <span class="text-slate-400">가로(W)</span>
+            <input id="inpW" type="number" value="370" min="32" max="2048" onchange="SlicerLite.applyGridConfig()" class="w-16 bg-transparent text-right font-bold text-white focus:outline-none" />
+          </label>
+          <label class="flex items-center justify-between bg-slate-950/70 px-2.5 py-1.5 rounded-lg border border-slate-800">
+            <span class="text-slate-400">세로(H)</span>
+            <input id="inpH" type="number" value="320" min="32" max="2048" onchange="SlicerLite.applyGridConfig()" class="w-16 bg-transparent text-right font-bold text-white focus:outline-none" />
+          </label>
+          <label class="flex items-center justify-between bg-slate-950/70 px-2.5 py-1.5 rounded-lg border border-slate-800">
+            <span class="text-slate-400">행(Rows)</span>
+            <input id="inpRows" type="number" value="3" min="1" max="15" onchange="SlicerLite.applyGridConfig()" class="w-14 bg-transparent text-right font-bold text-amber-300 focus:outline-none" />
+          </label>
+          <label class="flex items-center justify-between bg-slate-950/70 px-2.5 py-1.5 rounded-lg border border-slate-800">
+            <span class="text-slate-400">열(Cols)</span>
+            <input id="inpCols" type="number" value="5" min="1" max="15" onchange="SlicerLite.applyGridConfig()" class="w-14 bg-transparent text-right font-bold text-amber-300 focus:outline-none" />
+          </label>
+        </div>
+
+        <div class="flex items-center justify-between pt-0.5">
+          <label class="flex items-center gap-1.5 cursor-pointer">
+            <input id="chkPad" type="checkbox" checked onchange="SlicerLite.syncAndRender()" class="accent-sky-500 rounded" />
+            <span>안전 여백(Padding)</span>
+          </label>
+          <div class="flex items-center gap-1.5">
+            <input id="inpPad" type="range" min="0" max="40" value="12" oninput="SlicerLite.syncAndRender()" class="w-24 accent-sky-500" />
+            <span id="valPad" class="w-9 text-right font-mono text-sky-400">12px</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- [2] 배경 날리기 쌍핸들 & 깎인 부분 내·외곽선 채우기 -->
+      <div class="bg-slate-800/60 p-3 rounded-xl border border-slate-700/80 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="font-bold text-pink-400">[2] 배경 날리기(쌍핸들) & 내·외곽선 채우기</span>
+          <div class="flex items-center gap-1.5">
+            <button id="btnEyedropper" onclick="SlicerLite.toggleEyedropper()" title="시트나 미리보기에서 배경색 찍기" class="bg-slate-900 hover:bg-slate-700 text-amber-300 border border-slate-700 px-2 py-0.5 rounded-md font-bold">
+              💉 스포이드
+            </button>
+            <input id="colKey" type="color" value="#ff00ff" onchange="SlicerLite.syncAndRender()" class="w-7 h-6 bg-transparent border-0 cursor-pointer" />
+          </div>
+        </div>
+
+        <label class="flex items-center gap-2 cursor-pointer font-semibold">
+          <input id="chkChroma" type="checkbox" checked onchange="SlicerLite.syncAndRender()" class="accent-pink-500 rounded" />
+          <span>배경 크로마키 제거 활성화</span>
+        </label>
+
+        <!-- 쌍핸들 1: 하한 컷 -->
+        <div>
+          <div class="flex justify-between text-[11px] mb-0.5">
+            <span class="text-slate-300">① 하한 컷 (완전 투명 제거 범위)</span>
+            <span id="valTolMin" class="font-mono text-pink-400 font-bold">65</span>
+          </div>
+          <input id="inpTolMin" type="range" min="0" max="180" value="65" oninput="SlicerLite.syncAndRender()" class="w-full accent-pink-500" />
+        </div>
+
+        <!-- 쌍핸들 2: 상한 스프레드 -->
+        <div>
+          <div class="flex justify-between text-[11px] mb-0.5">
+            <span class="text-slate-300">② 상한 스프레드 (경계 그라데이션 폭)</span>
+            <span id="valTolSpread" class="font-mono text-pink-400 font-bold">25</span>
+          </div>
+          <input id="inpTolSpread" type="range" min="1" max="140" value="25" oninput="SlicerLite.syncAndRender()" class="w-full accent-pink-500" />
+        </div>
+
+        <!-- 외곽 그라데이션 깎기 (Erode) -->
+        <div>
+          <div class="flex justify-between text-[11px] mb-0.5">
+            <span class="text-slate-300">외곽 그라데이션 깎기 (Erode)</span>
+            <span id="valErode" class="font-mono text-amber-300 font-bold">1px</span>
+          </div>
+          <input id="inpErode" type="range" min="0" max="8" value="1" oninput="SlicerLite.syncAndRender()" class="w-full accent-amber-400" />
+        </div>
+
+        <!-- 깎인 부분 내·외곽선 채우기 -->
+        <div class="pt-2 border-t border-slate-700/80 space-y-2">
           <div class="flex items-center justify-between">
-            <label class="text-xs font-semibold text-slate-300">현재 미리보기 문구 (수정 시 자동 유지)</label>
-            <span id="editingBadge" class="text-[11px] font-bold text-rose-400">리스트 #1 편집 중</span>
+            <label class="flex items-center gap-1.5 cursor-pointer text-amber-300 font-semibold">
+              <input id="chkBorderFill" type="checkbox" onchange="SlicerLite.syncAndRender()" class="accent-amber-400 rounded" />
+              <span>깎인 경계 내·외곽선 단색 채우기</span>
+            </label>
+            <input id="colBorder" type="color" value="#1a1a1a" onchange="SlicerLite.syncAndRender()" class="w-7 h-6 bg-transparent border-0 cursor-pointer" />
           </div>
-          <input type="text" id="previewInput" value="了解！" oninput="onStyleOrTextChanged()" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-rose-500">
-        </div>
 
-        <!-- 기본 내장 폰트 리스트 선택 및 사용자 파일 추가 -->
-        <div class="bg-slate-900/90 border border-slate-700/80 rounded-lg p-2.5 flex flex-col gap-2">
-          <div class="flex items-center justify-between gap-2 text-xs text-slate-300">
-            <span class="font-semibold text-indigo-300">기본 서체 선택</span>
-            <div class="flex items-center gap-1.5">
-              <input type="file" id="customFontLoader" accept=".ttf,.otf,.woff,.woff2" class="hidden" onchange="loadCustomFontFile(event)">
-              <button onclick="document.getElementById('customFontLoader').click()" class="bg-slate-700 hover:bg-indigo-600 text-slate-200 hover:text-white px-2 py-0.5 rounded text-[11px] font-semibold transition" title="내 기기의 TTF/OTF 폰트 추가">+ 내 파일</button>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <div class="flex justify-between text-[11px] text-slate-400">
+                <span>안쪽 채움(In)</span>
+                <span id="valInThick" class="font-mono text-amber-300">2px</span>
+              </div>
+              <input id="inpInThick" type="range" min="0" max="8" value="2" oninput="SlicerLite.syncAndRender()" class="w-full accent-amber-400" />
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] text-slate-400">
+                <span>바깥 채움(Out)</span>
+                <span id="valOutThick" class="font-mono text-amber-300">1px</span>
+              </div>
+              <input id="inpOutThick" type="range" min="0" max="8" value="1" oninput="SlicerLite.syncAndRender()" class="w-full accent-amber-400" />
             </div>
           </div>
-          <select id="fontFamilySelect" onchange="onFontSelectChanged()" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-indigo-500">
-            <optgroup id="customFontGroup" label="추가한 내 폰트" class="hidden"></optgroup>
-            <optgroup label="기본 내장 웹폰트 (한글 · 일어 지원)">
-              <option value="sans-serif">시스템 기본 고딕 (sans-serif)</option>
-              <option value="'Jua', 'M PLUS Rounded 1c', sans-serif">배민 주아체 (둥글둥글 팝체)</option>
-              <option value="'Nanum Pen Script', 'Yomogi', cursive">나눔손글씨 펜 (감성 손글씨)</option>
-              <option value="'Black Han Sans', 'M PLUS Rounded 1c', sans-serif">검은고딕 (두꺼운 임팩트)</option>
-              <option value="'M PLUS Rounded 1c', 'Jua', sans-serif">일본 마루고딕 (M PLUS Rounded)</option>
-              <option value="'Yomogi', 'Nanum Pen Script', cursive">일본 손글씨체 (Yomogi)</option>
-            </optgroup>
-          </select>
-          <div class="flex items-center justify-between gap-2 text-xs text-slate-300 pt-1 border-t border-slate-800">
-            <span>글꼴 우선순위</span>
-            <select id="fontRenderMode" onchange="onStyleOrTextChanged()" class="bg-slate-950 border border-slate-700 rounded px-2 py-1 text-[11px] text-slate-200 focus:outline-none focus:border-indigo-500">
-              <option value="hybrid">손글씨 우선 + 미작성만 서체</option>
-              <option value="fontOnly">선택한 서체만 100% 사용</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="flex items-center justify-between gap-2 text-xs text-slate-300">
-          <span>글자 크기</span>
-          <input type="range" id="prevScale" min="30" max="110" value="68" oninput="onStyleOrTextChanged()" class="w-40 accent-rose-500">
-        </div>
-        <div class="flex items-center justify-between gap-2 text-xs text-slate-300">
-          <span>자간 (글자 간격)</span>
-          <input type="range" id="prevTracking" min="-20" max="30" value="-4" oninput="onStyleOrTextChanged()" class="w-40 accent-rose-500">
-        </div>
-        <div class="flex items-center justify-between gap-2 text-xs text-slate-300">
-          <span>기울기 (전체 회전)</span>
-          <input type="range" id="prevAngle" min="-20" max="20" value="-5" oninput="onStyleOrTextChanged()" class="w-40 accent-rose-500">
-        </div>
-        <div class="flex items-center justify-between gap-2 text-xs text-slate-300">
-          <span>아치형 곡선 (휘어짐)</span>
-          <div class="flex items-center gap-2">
-            <input type="range" id="prevArch" min="-50" max="50" value="0" oninput="onStyleOrTextChanged()" class="w-32 accent-rose-500">
-            <button onclick="document.getElementById('prevArch').value=0; onStyleOrTextChanged();" title="곡선 초기화" class="text-[11px] bg-slate-700 hover:bg-slate-600 px-1.5 py-0.5 rounded text-slate-200">0</button>
-          </div>
-        </div>
-        <div class="flex items-center justify-between gap-2 text-xs text-slate-300">
-          <span>글자 채우기 색</span>
-          <input type="color" id="fillColor" value="#1e293b" oninput="onStyleOrTextChanged()" class="w-10 h-6 bg-transparent border-0 cursor-pointer">
-        </div>
-        <div class="flex items-center justify-between gap-2 text-xs text-slate-300">
-          <span>1차 안쪽 테두리</span>
-          <input type="color" id="innerStrokeColor" value="#ff5e7e" oninput="onStyleOrTextChanged()" class="w-10 h-6 bg-transparent border-0 cursor-pointer">
-        </div>
-        <div class="flex items-center justify-between gap-2 text-xs text-slate-300">
-          <span>2차 바깥 컷팅선</span>
-          <input type="color" id="outerStrokeColor" value="#ffffff" oninput="onStyleOrTextChanged()" class="w-10 h-6 bg-transparent border-0 cursor-pointer">
-        </div>
-
-        <button onclick="downloadCurrentStickerPNG()" class="mt-2 w-full bg-rose-600 hover:bg-rose-500 text-white py-2.5 rounded-xl text-xs font-bold shadow transition">🖼️ 현재 미리보기 투명 PNG 저장</button>
-      </div>
-
-      <!-- 오른쪽: 캔버스 스테이지 + 문구 일괄 추출 리스트 -->
-      <div class="lg:col-span-8 flex flex-col gap-4">
-        <div class="checker-bg border border-slate-700 rounded-xl flex items-center justify-center p-4 min-h-[220px]">
-          <canvas id="stickerCanvas" width="680" height="240" class="max-w-full h-auto"></canvas>
-        </div>
-
-        <!-- 스티커 문구 리스트 & 일괄 추출 박스 -->
-        <div class="bg-slate-800/60 border border-slate-700/80 rounded-xl p-4 flex flex-col gap-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-sm font-bold text-white">📋 스티커 문구 출력 리스트 (<span id="phraseListCount">0</span>개)</span>
-            <div class="flex flex-wrap gap-2">
-              <button onclick="syncListFromSource()" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-2.5 py-1 rounded-md text-xs font-semibold transition">↑ 1번 입력창 문구 가져오기</button>
-              <button onclick="clearPhraseList()" class="bg-slate-700 hover:bg-red-950/80 text-slate-200 hover:text-red-300 px-2.5 py-1 rounded-md text-xs font-semibold transition">🗑️ 리스트 전체 지우기</button>
-              <button onclick="batchDownloadPhrases()" class="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1 rounded-md text-xs font-bold shadow transition">📦 선택된 문구 일괄 PNG 다운로드</button>
-            </div>
-          </div>
-
-          <div class="flex gap-2">
-            <input type="text" id="newPhraseInput" placeholder="리스트에 추가할 문구 입력 (예: 了解！, 待ってるよ！)" onkeydown="if(event.key==='Enter') addPhraseToList()" class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-blue-500">
-            <button onclick="document.getElementById('newPhraseInput').value=''" title="입력칸 비우기" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-400 hover:text-white px-2.5 py-1.5 rounded-lg text-xs transition">✕</button>
-            <button onclick="addPhraseToList()" class="bg-slate-700 hover:bg-slate-600 text-white px-3.5 py-1.5 rounded-lg text-xs font-bold transition">+ 추가</button>
-          </div>
-
-          <div id="phraseListContainer" class="max-h-48 overflow-y-auto flex flex-col gap-1.5 pr-1"></div>
         </div>
       </div>
-    </div>
-  </section>
-</main>
 
-<footer class="fixed bottom-0 left-0 right-0 bg-slate-900/95 backdrop-blur border-t border-slate-800 px-4 sm:px-6 py-2 text-xs text-slate-400 flex justify-between items-center z-40">
-  <span id="statusMsg">준비 완료. 문구를 입력하거나 프리셋을 선택해 보세요.</span>
-  <span class="hidden sm:inline">Oniverse Font & Sticker Engine v1.9 (Built-in Fonts + APK-Ready)</span>
-</footer>
-
-<script>
-// ================= 0. PWA(APK 패키징) 자동 구성 로직 =================
-(function initEmbeddedPWA() {
-  try {
-    const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0f172a"/><circle cx="256" cy="256" r="180" fill="#e11d48"/><text x="50%" y="55%" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-weight="900" font-size="220" fill="#ffffff">あ</text></svg>`;
-    const iconUrl = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgIcon)));
-
-    const manifest = {
-      name: "Oniverse Font & Sticker Studio",
-      short_name: "OniverseFont",
-      description: "손글씨 폰트 및 스티커 소품 제작 스튜디오",
-      start_url: location.href,
-      display: "standalone",
-      background_color: "#0f172a",
-      theme_color: "#0f172a",
-      orientation: "any",
-      icons: [
-        { src: iconUrl, sizes: "192x192", type: "image/svg+xml", purpose: "any maskable" },
-        { src: iconUrl, sizes: "512x512", type: "image/svg+xml", purpose: "any maskable" }
-      ]
-    };
-    const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
-    const manifestLink = document.createElement('link');
-    manifestLink.rel = 'manifest';
-    manifestLink.href = URL.createObjectURL(manifestBlob);
-    document.head.appendChild(manifestLink);
-
-    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
-      const swCode = `
-        self.addEventListener('install', e => self.skipWaiting());
-        self.addEventListener('activate', e => e.waitUntil(clients.claim()));
-        self.addEventListener('fetch', e => {
-          e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
-        });
-      `;
-      const swBlob = new Blob([swCode], { type: 'application/javascript' });
-      navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
-    }
-  } catch (e) {}
-})();
-
-// ================= 1. 전역 상태 및 기본 서체 설정 =================
-const glyphStore = {};
-let activeChars = [];
-let activeDrawingChar = null;
-let isTwoFingerScrolling = false;
-let loadedCustomFontFamily = 'sans-serif';
-
-function onFontSelectChanged() {
-  const select = document.getElementById('fontFamilySelect');
-  loadedCustomFontFamily = select.value;
-  onStyleOrTextChanged();
-  const selectedText = select.options[select.selectedIndex].text;
-  showMessage(`서체가 '${selectedText}'(으)로 변경되었습니다.`);
-}
-
-async function loadCustomFontFile(event) {
-  const file = event.target.files[0];
-  if (!file) return;
-  try {
-    const buffer = await file.arrayBuffer();
-    const familyName = 'UserCustomFont_' + Date.now();
-    const fontFace = new FontFace(familyName, buffer);
-    await fontFace.load();
-    document.fonts.add(fontFace);
-
-    const fontVal = `"${familyName}", sans-serif`;
-    const customGroup = document.getElementById('customFontGroup');
-    customGroup.classList.remove('hidden');
-
-    const opt = document.createElement('option');
-    opt.value = fontVal;
-    opt.textContent = `[내 파일] ${file.name}`;
-    customGroup.appendChild(opt);
-
-    const select = document.getElementById('fontFamilySelect');
-    select.value = fontVal;
-    loadedCustomFontFamily = fontVal;
-
-    document.getElementById('fontRenderMode').value = 'fontOnly';
-    onStyleOrTextChanged();
-    showMessage(`'${file.name}' 폰트가 목록에 추가되어 적용되었습니다.`);
-  } catch (err) {
-    showMessage('폰트 파일을 불러오지 못했습니다. (.ttf, .otf, .woff 파일을 확인해 주세요)');
-  }
-  event.target.value = '';
-}
-
-function getDefaultStyle() {
-  return {
-    scale: 68,
-    tracking: -4,
-    angle: -5,
-    arch: 0,
-    fontFamily: 'sans-serif',
-    renderMode: 'hybrid',
-    fillColor: '#1e293b',
-    innerColor: '#ff5e7e',
-    outerColor: '#ffffff'
-  };
-}
-
-let stickerPhrases = [
-  { id: 1, text: '了解！', originalText: '了解！', checked: true, modified: false, style: getDefaultStyle() },
-  { id: 2, text: 'ありがとう！', originalText: 'ありがとう！', checked: true, modified: false, style: getDefaultStyle() },
-  { id: 3, text: 'ギャルヤッホー！', originalText: 'ギャルヤッホー！', checked: true, modified: false, style: getDefaultStyle() },
-  { id: 4, text: '待ってるよ！', originalText: '待ってるよ！', checked: true, modified: false, style: getDefaultStyle() }
-];
-let selectedPhraseId = 1;
-
-const PRESETS = {
-  hiragana: "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをんがぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽっゃゅょー",
-  katakana: "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲンガギグゲゴザジズゼゾダヂヅデドバビブベボパピプペポッャュョー",
-  lineTop10: "了解！\nありがとう！\nごめんね！\nお疲れ様！\nおはよ！\nおやすみ〜\nやったー！\n無理〜！\n待ってるよ！\n大好き！",
-  hangulBasic: "ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎㅏㅑㅓㅕㅗㅛㅜㅠㅡㅣ고마워미안사랑해화이팅안녕굿",
-  symbols: "0123456789!?！？〜・♡★♪"
-};
-
-function showMessage(msg) {
-  document.getElementById('statusMsg').textContent = msg;
-  const banner = document.getElementById('toastBanner');
-  banner.textContent = msg;
-  banner.classList.remove('hidden');
-  clearTimeout(window._toastTimer);
-  window._toastTimer = setTimeout(() => banner.classList.add('hidden'), 3200);
-}
-
-// 안드로이드 APK(WebView) 및 일반 브라우저 겸용 안전 다운로드 헬퍼
-async function triggerUniversalDownload(blob, filename) {
-  try {
-    const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
-    if (navigator.canShare && navigator.canShare({ files: [file] }) && /Android|iPhone|iPad/i.test(navigator.userAgent)) {
-      await navigator.share({ files: [file], title: filename });
-      return;
-    }
-  } catch (e) {}
-
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.style.display = 'none';
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  setTimeout(() => {
-    if (a.parentNode) document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  }, 1500);
-}
-
-// ================= 2. 프리셋 및 문자 추출 =================
-function appendPreset(key) {
-  const textarea = document.getElementById('sourceText');
-  const presetText = PRESETS[key] || '';
-  const current = textarea.value.trim();
-  textarea.value = current ? current + '\n' + presetText : presetText;
-  extractChars();
-  showMessage(`프리셋 문자가 추가되었습니다.`);
-}
-
-function clearSourceText() {
-  document.getElementById('sourceText').value = '';
-  showMessage('1번 문구 입력창을 비웠습니다.');
-}
-
-function extractChars() {
-  const raw = document.getElementById('sourceText').value;
-  const unique = [];
-  for (const ch of raw) {
-    if (/\s/.test(ch)) continue;
-    if (!unique.includes(ch)) unique.push(ch);
-  }
-  activeChars = unique;
-  unique.forEach(ch => {
-    if (!glyphStore[ch]) glyphStore[ch] = [];
-  });
-  renderGlyphGrid();
-  updateCounters();
-  renderStickerPreview();
-}
-
-function clearUnusedChars() {
-  const keepSet = new Set(activeChars);
-  Object.keys(glyphStore).forEach(ch => {
-    if (!keepSet.has(ch)) delete glyphStore[ch];
-  });
-  renderGlyphGrid();
-  updateCounters();
-  showMessage('입력창에 없는 미사용 슬롯을 정리했습니다.');
-}
-
-function updateBrushLabel() {
-  const val = document.getElementById('brushSize').value;
-  document.getElementById('brushLabel').textContent = val + 'px';
-}
-
-function updateCounters() {
-  document.getElementById('totalCount').textContent = activeChars.length;
-  const drawn = activeChars.filter(ch => glyphStore[ch] && glyphStore[ch].length > 0).length;
-  document.getElementById('drawnCount').textContent = drawn;
-}
-
-// ================= 3. 개별 글자 드로잉 패드 & 투포인트/팜리젝션 제스처 =================
-function updatePadLockVisuals() {
-  const autoLock = document.getElementById('autoLockOtherPads').checked;
-  const statusEl = document.getElementById('activeFocusStatus');
-  const cards = document.querySelectorAll('[data-glyph-card]');
-
-  if (activeDrawingChar && autoLock) {
-    statusEl.textContent = `🔒 '${activeDrawingChar}' 칸 집중 입력 중 (타 칸 잠금)`;
-    statusEl.className = 'text-[11px] font-bold text-amber-400';
-  } else {
-    statusEl.textContent = '대기 중 (자유 입력)';
-    statusEl.className = 'text-[11px] font-semibold text-slate-400';
-  }
-
-  cards.forEach(card => {
-    const ch = card.getAttribute('data-glyph-card');
-    if (activeDrawingChar && autoLock && ch !== activeDrawingChar) {
-      card.classList.add('opacity-35', 'pointer-events-none', 'scale-[0.98]');
-      card.classList.remove('border-amber-400', 'ring-2', 'ring-amber-400/50');
-    } else if (activeDrawingChar === ch) {
-      card.classList.remove('opacity-35', 'pointer-events-none', 'scale-[0.98]');
-      card.classList.add('border-amber-400', 'ring-2', 'ring-amber-400/50');
-    } else {
-      card.classList.remove('opacity-35', 'pointer-events-none', 'scale-[0.98]', 'border-amber-400', 'ring-2', 'ring-amber-400/50');
-    }
-  });
-}
-
-function renderGlyphGrid() {
-  const grid = document.getElementById('glyphGrid');
-  grid.innerHTML = '';
-
-  activeChars.forEach(ch => {
-    const card = document.createElement('div');
-    card.setAttribute('data-glyph-card', ch);
-    card.className = 'bg-slate-800/80 border border-slate-700 rounded-xl p-2.5 flex flex-col items-center gap-2 transition-all duration-150';
-
-    const topBar = document.createElement('div');
-    topBar.className = 'w-full flex justify-between items-center text-xs px-1';
-    const charBadge = document.createElement('span');
-    charBadge.className = 'font-extrabold text-sm text-white';
-    charBadge.textContent = ch;
-
-    const btnWrap = document.createElement('div');
-    btnWrap.className = 'flex gap-1';
-
-    const undoBtn = document.createElement('button');
-    undoBtn.className = 'bg-slate-700 hover:bg-slate-600 text-slate-200 px-1.5 py-0.5 rounded text-[11px] transition';
-    undoBtn.textContent = '↩';
-    undoBtn.title = '마지막 획 취소';
-    undoBtn.onclick = () => {
-      if (glyphStore[ch] && glyphStore[ch].length > 0) {
-        glyphStore[ch].pop();
-        drawPadCanvas(canvas, ch);
-        updateCounters();
-        renderStickerPreview();
-      }
-    };
-
-    const clearBtn = document.createElement('button');
-    clearBtn.className = 'bg-slate-700 hover:bg-rose-600 text-slate-200 hover:text-white px-1.5 py-0.5 rounded text-[11px] transition';
-    clearBtn.textContent = '지움';
-    clearBtn.onclick = () => {
-      glyphStore[ch] = [];
-      drawPadCanvas(canvas, ch);
-      updateCounters();
-      renderStickerPreview();
-    };
-
-    btnWrap.append(undoBtn, clearBtn);
-    topBar.append(charBadge, btnWrap);
-
-    const canvas = document.createElement('canvas');
-    canvas.width = 150;
-    canvas.height = 150;
-    canvas.className = 'draw-pad w-full aspect-square bg-slate-950 border border-slate-700/80 rounded-lg';
-    canvas.dataset.char = ch;
-
-    bindPadEvents(canvas, ch);
-    drawPadCanvas(canvas, ch);
-
-    card.append(topBar, canvas);
-    grid.appendChild(card);
-  });
-}
-
-function bindPadEvents(canvas, ch) {
-  let drawing = false;
-  let currentStroke = null;
-  let lastTouchY = 0;
-
-  const getPos = (clientX, clientY) => {
-    const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
-    return {
-      x: (clientX - rect.left) * scaleX,
-      y: (clientY - rect.top) * scaleY
-    };
-  };
-
-  const finishStroke = () => {
-    if (drawing) {
-      drawing = false;
-      currentStroke = null;
-      updateCounters();
-      renderStickerPreview();
-    }
-    if (activeDrawingChar === ch) {
-      activeDrawingChar = null;
-      updatePadLockVisuals();
-    }
-  };
-
-  // 터치 이벤트 (투포인트 스크롤 + 단일 터치/펜 드로잉 분리)
-  canvas.addEventListener('touchstart', e => {
-    if (e.touches.length >= 2) {
-      // 두 손가락 터치 감지: 진행 중이던 점/획 즉시 취소하고 스크롤 모드 진입
-      if (drawing && currentStroke) {
-        const idx = glyphStore[ch].indexOf(currentStroke);
-        if (idx !== -1) glyphStore[ch].splice(idx, 1);
-        drawPadCanvas(canvas, ch);
-      }
-      drawing = false;
-      currentStroke = null;
-      isTwoFingerScrolling = true;
-      activeDrawingChar = null;
-      updatePadLockVisuals();
-      lastTouchY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
-      return;
-    }
-
-    if (e.touches.length === 1 && !isTwoFingerScrolling) {
-      const autoLock = document.getElementById('autoLockOtherPads').checked;
-      if (autoLock && activeDrawingChar && activeDrawingChar !== ch) return;
-
-      e.preventDefault();
-      activeDrawingChar = ch;
-      updatePadLockVisuals();
-
-      drawing = true;
-      const t = e.touches[0];
-      const pos = getPos(t.clientX, t.clientY);
-      const size = parseInt(document.getElementById('brushSize').value, 10);
-      currentStroke = { size, points: [pos] };
-      glyphStore[ch].push(currentStroke);
-      drawPadCanvas(canvas, ch);
-    }
-  }, { passive: false });
-
-  canvas.addEventListener('touchmove', e => {
-    if (e.touches.length >= 2 || isTwoFingerScrolling) {
-      if (e.touches.length >= 2) {
-        const currentY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
-        const deltaY = lastTouchY - currentY;
-        window.scrollBy(0, deltaY);
-        lastTouchY = currentY;
-      }
-      return;
-    }
-
-    if (!drawing || !currentStroke || e.touches.length !== 1) return;
-    e.preventDefault();
-    const t = e.touches[0];
-    const pos = getPos(t.clientX, t.clientY);
-    currentStroke.points.push(pos);
-    drawPadCanvas(canvas, ch);
-  }, { passive: false });
-
-  canvas.addEventListener('touchend', e => {
-    if (e.touches.length === 0) {
-      isTwoFingerScrolling = false;
-      finishStroke();
-    }
-  });
-  canvas.addEventListener('touchcancel', () => {
-    isTwoFingerScrolling = false;
-    finishStroke();
-  });
-
-  // 마우스 / 데스크톱 스타일러스 이벤트
-  canvas.addEventListener('mousedown', e => {
-    if (e.button !== 0) return;
-    const autoLock = document.getElementById('autoLockOtherPads').checked;
-    if (autoLock && activeDrawingChar && activeDrawingChar !== ch) return;
-
-    activeDrawingChar = ch;
-    updatePadLockVisuals();
-
-    drawing = true;
-    const pos = getPos(e.clientX, e.clientY);
-    const size = parseInt(document.getElementById('brushSize').value, 10);
-    currentStroke = { size, points: [pos] };
-    glyphStore[ch].push(currentStroke);
-    drawPadCanvas(canvas, ch);
-  });
-
-  canvas.addEventListener('mousemove', e => {
-    if (!drawing || !currentStroke) return;
-    const pos = getPos(e.clientX, e.clientY);
-    currentStroke.points.push(pos);
-    drawPadCanvas(canvas, ch);
-  });
-
-  window.addEventListener('mouseup', () => {
-    if (drawing) finishStroke();
-  });
-}
-
-function redrawAllPads() {
-  document.querySelectorAll('canvas.draw-pad').forEach(cv => {
-    drawPadCanvas(cv, cv.dataset.char);
-  });
-}
-
-function drawPadCanvas(canvas, ch) {
-  const ctx = canvas.getContext('2d');
-  const w = canvas.width;
-  const h = canvas.height;
-  ctx.clearRect(0, 0, w, h);
-
-  // 십자 기준선 및 베이스라인
-  ctx.strokeStyle = '#1e293b';
-  ctx.lineWidth = 1;
-  ctx.setLineDash([4, 4]);
-  ctx.beginPath();
-  ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, h);
-  ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2);
-  ctx.moveTo(0, h * 0.8); ctx.lineTo(w, h * 0.8);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // 가이드 워터마크
-  if (document.getElementById('showGuide').checked) {
-    ctx.fillStyle = 'rgba(148, 163, 184, 0.16)';
-    ctx.font = 'bold 94px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(ch, w / 2, h / 2 + 4);
-  }
-
-  // 스트로크 그리기
-  const strokes = glyphStore[ch] || [];
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = '#f8fafc';
-  ctx.fillStyle = '#f8fafc';
-
-  strokes.forEach(st => {
-    if (!st.points || st.points.length === 0) return;
-    ctx.lineWidth = st.size;
-    if (st.points.length === 1) {
-      ctx.beginPath();
-      ctx.arc(st.points[0].x, st.points[0].y, st.size / 2, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.beginPath();
-      ctx.moveTo(st.points[0].x, st.points[0].y);
-      for (let i = 1; i < st.points.length; i++) {
-        ctx.lineTo(st.points[i].x, st.points[i].y);
-      }
-      ctx.stroke();
-    }
-  });
-}
-
-// ================= 4. 스티커 미리보기 & 개별 상태 유지 리스트 관리 =================
-function getCurrentEditorStyle() {
-  return {
-    scale: parseInt(document.getElementById('prevScale').value, 10),
-    tracking: parseInt(document.getElementById('prevTracking').value, 10),
-    angle: parseInt(document.getElementById('prevAngle').value, 10),
-    arch: parseInt(document.getElementById('prevArch').value, 10),
-    fontFamily: document.getElementById('fontFamilySelect').value,
-    renderMode: document.getElementById('fontRenderMode').value,
-    fillColor: document.getElementById('fillColor').value,
-    innerColor: document.getElementById('innerStrokeColor').value,
-    outerColor: document.getElementById('outerStrokeColor').value
-  };
-}
-
-function applyStyleToEditor(style) {
-  const s = { ...getDefaultStyle(), ...style };
-  document.getElementById('prevScale').value = s.scale;
-  document.getElementById('prevTracking').value = s.tracking;
-  document.getElementById('prevAngle').value = s.angle;
-  document.getElementById('prevArch').value = s.arch;
-  const fontSelect = document.getElementById('fontFamilySelect');
-  if ([...fontSelect.options].some(o => o.value === s.fontFamily)) {
-    fontSelect.value = s.fontFamily;
-    loadedCustomFontFamily = s.fontFamily;
-  } else {
-    fontSelect.value = 'sans-serif';
-    loadedCustomFontFamily = 'sans-serif';
-  }
-  document.getElementById('fontRenderMode').value = s.renderMode || 'hybrid';
-  document.getElementById('fillColor').value = s.fillColor;
-  document.getElementById('innerStrokeColor').value = s.innerColor;
-  document.getElementById('outerStrokeColor').value = s.outerColor;
-}
-
-function isStyleModified(style) {
-  const def = getDefaultStyle();
-  return (
-    style.scale !== def.scale ||
-    style.tracking !== def.tracking ||
-    style.angle !== def.angle ||
-    style.arch !== def.arch ||
-    (style.fontFamily || 'sans-serif') !== def.fontFamily ||
-    (style.renderMode || 'hybrid') !== def.renderMode ||
-    style.fillColor.toLowerCase() !== def.fillColor.toLowerCase() ||
-    style.innerColor.toLowerCase() !== def.innerColor.toLowerCase() ||
-    style.outerColor.toLowerCase() !== def.outerColor.toLowerCase()
-  );
-}
-
-function onStyleOrTextChanged() {
-  const currentText = document.getElementById('previewInput').value;
-  const currentStyle = getCurrentEditorStyle();
-
-  if (selectedPhraseId !== null) {
-    const item = stickerPhrases.find(p => p.id === selectedPhraseId);
-    if (item) {
-      item.text = currentText;
-      item.style = currentStyle;
-      item.modified = (item.text !== item.originalText) || isStyleModified(item.style);
-      renderPhraseList();
-    }
-  }
-  renderStickerPreview(currentText, currentStyle);
-}
-
-function selectPhraseItem(id) {
-  const item = stickerPhrases.find(p => p.id === id);
-  if (!item) return;
-
-  selectedPhraseId = item.id;
-  document.getElementById('previewInput').value = item.text;
-  applyStyleToEditor(item.style);
-
-  const idx = stickerPhrases.findIndex(p => p.id === id);
-  document.getElementById('editingBadge').textContent = `리스트 #${idx + 1} 편집 중`;
-
-  renderPhraseList();
-  renderStickerPreview(item.text, item.style);
-}
-
-function renderStickerPreview(customText, customStyle) {
-  const canvas = document.getElementById('stickerCanvas');
-  const ctx = canvas.getContext('2d');
-  const text = customText !== undefined ? customText : document.getElementById('previewInput').value;
-
-  const s = customStyle || getCurrentEditorStyle();
-  const scale = s.scale / 100;
-  const tracking = s.tracking;
-  const angle = s.angle * Math.PI / 180;
-  const archIntensity = s.arch;
-  const activeFontFamily = s.fontFamily || loadedCustomFontFamily || 'sans-serif';
-  const renderMode = s.renderMode || 'hybrid';
-  const fillColor = s.fillColor;
-  const innerColor = s.innerColor;
-  const outerColor = s.outerColor;
-
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  if (!text) return;
-
-  const chars = Array.from(text);
-  const charWidths = chars.map(ch => (/\s/.test(ch) ? 45 * scale : 108 * scale));
-  const totalWidth = charWidths.reduce((a, b) => a + b, 0) + tracking * Math.max(0, chars.length - 1);
-
-  ctx.save();
-  ctx.translate(canvas.width / 2, canvas.height / 2);
-  ctx.rotate(angle);
-
-  let cursorX = -totalWidth / 2;
-
-  const drawLayer = (strokeWidthAdd, color, isShadow) => {
-    let x = cursorX;
-    chars.forEach((ch, idx) => {
-      const cw = charWidths[idx];
-      const charCenterX = x + cw / 2;
-      const normX = totalWidth > 0 ? charCenterX / (totalWidth / 2) : 0;
-
-      const archOffsetY = archIntensity * (normX * normX) * 0.65 - (archIntensity * 0.25);
-      const archCharAngle = (archIntensity * 0.011) * normX;
-
-      const strokes = glyphStore[ch];
-      const useHandwriting = (renderMode === 'hybrid') && (strokes && strokes.length > 0);
-
-      ctx.save();
-      ctx.translate(charCenterX, archOffsetY);
-      ctx.rotate(archCharAngle);
-
-      if (isShadow) {
-        ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
-        ctx.shadowBlur = 10;
-        ctx.shadowOffsetX = 3;
-        ctx.shadowOffsetY = 5;
-      }
-
-      if (useHandwriting) {
-        ctx.translate(-75 * scale, -75 * scale);
-        ctx.scale(scale, scale);
-        ctx.lineCap = 'round';
-        ctx.lineJoin = 'round';
-        ctx.strokeStyle = color;
-        ctx.fillStyle = color;
-
-        strokes.forEach(st => {
-          if (!st.points || st.points.length === 0) return;
-          const lw = st.size + strokeWidthAdd;
-          ctx.lineWidth = lw;
-          if (st.points.length === 1) {
+      <!-- [3] 캐릭터 크기 통일 & 정렬 -->
+      <div class="bg-slate-800/60 p-3 rounded-xl border border-slate-700/80 space-y-2">
+        <div class="font-bold text-emerald-400">[3] 캐릭터 크기 정규화 & 정렬</div>
+
+        <select id="selSizeMode" onchange="SlicerLite.syncAndRender()" class="w-full bg-slate-950 border border-slate-700 px-2.5 py-1.5 rounded-lg text-slate-100">
+          <option value="ref01">#01 슬롯 캐릭터 본체 높이에 통일</option>
+          <option value="fixed">지정 고정 높이(px)에 맞춤</option>
+          <option value="orig">개별 원본 비율 그대로 유지</option>
+        </select>
+
+        <div id="boxFixedH" class="hidden">
+          <div class="flex justify-between text-[11px] text-slate-300">
+            <span>목표 캐릭터 높이</span>
+            <span id="valTargetH" class="font-mono text-emerald-400">250px</span>
+          </div>
+          <input id="inpTargetH" type="range" min="80" max="600" value="250" oninput="SlicerLite.syncAndRender()" class="w-full accent-emerald-500" />
+        </div>
+
+        <label class="flex items-center gap-2 cursor-pointer pt-1">
+          <input id="chkBottom" type="checkbox" checked onchange="SlicerLite.syncAndRender()" class="accent-emerald-500 rounded" />
+          <span>바닥선 기준 하단 정렬 (Ground Align)</span>
+        </label>
+      </div>
+    </aside>
+  </main>
+
+  <!-- 하단 상태 표시줄 -->
+  <footer id="lblStatus" class="bg-slate-950 border-t border-slate-800 px-4 py-1.5 text-xs text-slate-400 shrink-0">
+    준비 완료 — [📂 시트 이미지 열기] 또는 [✨ 샘플 시트로 바로 체험]을 클릭하세요.
+  </footer>
+
+  <script>
+    const SlicerLite = {
+      sheetImg: null,
+      vLines: [],
+      hLines: [],
+      selectedSlotIdx: 0,
+      slotTransforms: [],
+      bgMode: "checker",
+      eyedropperActive: false,
+      dragGuide: null,
+
+      PRESETS: {
+        line_15: { w: 370, h: 320, rows: 3, cols: 5 },
+        kakao_24: { w: 360, h: 360, rows: 4, cols: 6 },
+        kakao_32: { w: 360, h: 360, rows: 4, cols: 8 },
+        ogq_12: { w: 740, h: 640, rows: 3, cols: 4 },
+      },
+
+      cfg: {
+        w: 370, h: 320, rows: 3, cols: 5,
+        usePad: true, pad: 12,
+        useChroma: true, keyHex: "#ff00ff",
+        tolMin: 65, tolSpread: 25, erodePx: 1,
+        useBorderFill: false, borderHex: "#1a1a1a", inThick: 2, outThick: 1,
+        sizeMode: "ref01", targetH: 250, bottomAlign: true
+      },
+
+      setStatus(msg, color = "#94a3b8") {
+        const el = document.getElementById("lblStatus");
+        el.textContent = msg;
+        el.style.color = color;
+      },
+
+      createCanvas(w, h) {
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(w));
+        c.height = Math.max(1, Math.round(h));
+        return c;
+      },
+
+      hexToRgb(hex) {
+        const h = hex.replace("#", "");
+        return [
+          parseInt(h.slice(0, 2), 16) || 0,
+          parseInt(h.slice(2, 4), 16) || 0,
+          parseInt(h.slice(4, 6), 16) || 0
+        ];
+      },
+
+      rgbToHex(r, g, b) {
+        return "#" + [r, g, b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, "0")).join("");
+      },
+
+      loadSheetFile(e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        const img = new Image();
+        img.onload = () => {
+          this.sheetImg = img;
+          this.selectedSlotIdx = 0;
+          this.resetGridLines();
+          this.setStatus(`시트 로드 완료: ${file.name} (${img.width}×${img.height}px)`, "#34d399");
+        };
+        img.src = URL.createObjectURL(file);
+      },
+
+      loadDemoSheet() {
+        // 별도 파일 없이도 즉시 기능을 테스트할 수 있는 3x5 마젠타 크로마키 샘플 시트 생성
+        const rows = 3, cols = 5, cw = 220, ch = 200;
+        const c = this.createCanvas(cols * cw, rows * ch);
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#ff00ff";
+        ctx.fillRect(0, 0, c.width, c.height);
+
+        const bodyColors = ["#fde047", "#38bdf8", "#fb7185", "#a78bfa", "#34d399"];
+        for (let r = 0; r < rows; r++) {
+          for (let col = 0; col < cols; col++) {
+            const idx = r * cols + col;
+            const cx = col * cw + cw / 2;
+            const cy = r * ch + ch / 2 + 8;
+            const scaleH = 0.78 + (idx % 4) * 0.08;
+            const radX = 52;
+            const radY = Math.round(58 * scaleH);
+
+            // 그림자/외곽선 포함 귀여운 캐릭터 샘플 드로잉
+            ctx.save();
+            ctx.fillStyle = bodyColors[idx % bodyColors.length];
+            ctx.strokeStyle = "#1e293b";
+            ctx.lineWidth = 6;
+
+            // 귀
             ctx.beginPath();
-            ctx.arc(st.points[0].x, st.points[0].y, lw / 2, 0, Math.PI * 2);
+            ctx.arc(cx - 28, cy - radY + 6, 15, 0, Math.PI * 2);
+            ctx.arc(cx + 28, cy - radY + 6, 15, 0, Math.PI * 2);
             ctx.fill();
-          } else {
-            ctx.beginPath();
-            ctx.moveTo(st.points[0].x, st.points[0].y);
-            for (let i = 1; i < st.points.length; i++) {
-              ctx.lineTo(st.points[i].x, st.points[i].y);
-            }
             ctx.stroke();
+
+            // 얼굴 몸통
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, radX, radY, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            // 눈 & 표정
+            ctx.fillStyle = "#0f172a";
+            ctx.beginPath();
+            ctx.arc(cx - 18, cy - 6, 5, 0, Math.PI * 2);
+            ctx.arc(cx + 18, cy - 6, 5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = "#e11d48";
+            ctx.lineWidth = 3.5;
+            ctx.beginPath();
+            ctx.arc(cx, cy + 10, 12, 0.15 * Math.PI, 0.85 * Math.PI);
+            ctx.stroke();
+            ctx.restore();
           }
+        }
+
+        const img = new Image();
+        img.onload = () => {
+          this.sheetImg = img;
+          document.getElementById("selPreset").value = "line_15";
+          this.applyPreset();
+          document.getElementById("colKey").value = "#ff00ff";
+          this.syncAndRender();
+          this.setStatus("✨ 샘플 마젠타 크로마키 시트(3×5)가 생성되었습니다! 노란 가이드선과 우측 옵션을 조절해 보세요.", "#38bdf8");
+        };
+        img.src = c.toDataURL("image/png");
+      },
+
+      applyPreset() {
+        const key = document.getElementById("selPreset").value;
+        const p = this.PRESETS[key];
+        if (!p) return;
+        document.getElementById("inpW").value = p.w;
+        document.getElementById("inpH").value = p.h;
+        document.getElementById("inpRows").value = p.rows;
+        document.getElementById("inpCols").value = p.cols;
+        this.applyGridConfig();
+      },
+
+      applyGridConfig() {
+        this.cfg.w = Math.max(32, parseInt(document.getElementById("inpW").value) || 370);
+        this.cfg.h = Math.max(32, parseInt(document.getElementById("inpH").value) || 320);
+        this.cfg.rows = Math.max(1, parseInt(document.getElementById("inpRows").value) || 3);
+        this.cfg.cols = Math.max(1, parseInt(document.getElementById("inpCols").value) || 5);
+        this.selectedSlotIdx = 0;
+        this.resetGridLines();
+      },
+
+      resetGridLines() {
+        const { rows, cols } = this.cfg;
+        this.slotTransforms = Array.from({ length: rows * cols }, () => ({ dx: 0, dy: 0, scale: 1.0 }));
+        const sw = this.sheetImg ? this.sheetImg.width : cols * 100;
+        const sh = this.sheetImg ? this.sheetImg.height : rows * 100;
+        this.vLines = Array.from({ length: cols + 1 }, (_, i) => (sw * i) / cols);
+        this.hLines = Array.from({ length: rows + 1 }, (_, i) => (sh * i) / rows);
+        this.loadSlotTfToUi();
+        this.renderSheet();
+        this.renderPreview();
+      },
+
+      syncAndRender() {
+        const c = this.cfg;
+        c.usePad = document.getElementById("chkPad").checked;
+        c.pad = parseInt(document.getElementById("inpPad").value) || 0;
+        document.getElementById("valPad").textContent = `${c.pad}px`;
+
+        c.useChroma = document.getElementById("chkChroma").checked;
+        c.keyHex = document.getElementById("colKey").value;
+        c.tolMin = parseInt(document.getElementById("inpTolMin").value) || 0;
+        c.tolSpread = parseInt(document.getElementById("inpTolSpread").value) || 1;
+        c.erodePx = parseInt(document.getElementById("inpErode").value) || 0;
+        document.getElementById("valTolMin").textContent = c.tolMin;
+        document.getElementById("valTolSpread").textContent = c.tolSpread;
+        document.getElementById("valErode").textContent = `${c.erodePx}px`;
+
+        c.useBorderFill = document.getElementById("chkBorderFill").checked;
+        c.borderHex = document.getElementById("colBorder").value;
+        c.inThick = parseInt(document.getElementById("inpInThick").value) || 0;
+        c.outThick = parseInt(document.getElementById("inpOutThick").value) || 0;
+        document.getElementById("valInThick").textContent = `${c.inThick}px`;
+        document.getElementById("valOutThick").textContent = `${c.outThick}px`;
+
+        c.sizeMode = document.getElementById("selSizeMode").value;
+        document.getElementById("boxFixedH").classList.toggle("hidden", c.sizeMode !== "fixed");
+        c.targetH = parseInt(document.getElementById("inpTargetH").value) || 250;
+        document.getElementById("valTargetH").textContent = `${c.targetH}px`;
+        c.bottomAlign = document.getElementById("chkBottom").checked;
+
+        this.renderPreview();
+      },
+
+      setBgMode(mode) {
+        this.bgMode = mode;
+        document.querySelectorAll(".bg-mode-btn").forEach(btn => {
+          const active = btn.dataset.bg === mode;
+          btn.className = "bg-mode-btn text-[11px] font-bold px-2 py-0.5 rounded-md " +
+            (active ? "bg-sky-600 text-white" : "text-slate-300 hover:bg-slate-800");
         });
-      } else if (!/\s/.test(ch)) {
-        ctx.font = `900 ${Math.round(92 * scale)}px ${activeFontFamily}`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.lineJoin = 'round';
-        if (strokeWidthAdd > 0) {
-          ctx.strokeStyle = color;
-          ctx.lineWidth = strokeWidthAdd * scale;
-          ctx.strokeText(ch, 0, 4);
+        const box = document.getElementById("pvBox");
+        box.className = "h-[260px] lg:flex-1 rounded-lg border border-slate-800 flex items-center justify-center overflow-hidden relative p-3 " +
+          (mode === "white" ? "bg-white" : (mode === "black" ? "bg-slate-950" : "checker-bg"));
+      },
+
+      toggleEyedropper() {
+        this.eyedropperActive = !this.eyedropperActive;
+        const btn = document.getElementById("btnEyedropper");
+        btn.classList.toggle("ring-2", this.eyedropperActive);
+        btn.classList.toggle("ring-amber-400", this.eyedropperActive);
+        document.getElementById("sheetCanvas").style.cursor = this.eyedropperActive ? "crosshair" : "pointer";
+        if (this.eyedropperActive) {
+          this.setStatus("💉 스포이드 활성: 좌측 시트 이미지에서 투명하게 날릴 배경색 픽셀을 클릭하세요.", "#fde047");
         } else {
-          ctx.fillStyle = color;
-          ctx.fillText(ch, 0, 4);
+          this.setStatus("스포이드가 해제되었습니다.");
+        }
+      },
+
+      stepSlot(delta) {
+        const total = this.cfg.rows * this.cfg.cols;
+        this.selectedSlotIdx = (this.selectedSlotIdx + delta + total) % total;
+        this.loadSlotTfToUi();
+        this.renderSheet();
+        this.renderPreview();
+      },
+
+      loadSlotTfToUi() {
+        const tf = this.slotTransforms[this.selectedSlotIdx] || { dx: 0, dy: 0, scale: 1.0 };
+        document.getElementById("inpSlotDx").value = tf.dx;
+        document.getElementById("inpSlotDy").value = tf.dy;
+        document.getElementById("inpSlotScale").value = tf.scale;
+        document.getElementById("valSlotDx").textContent = `${tf.dx}px`;
+        document.getElementById("valSlotDy").textContent = `${tf.dy}px`;
+        document.getElementById("valSlotScale").textContent = `${tf.scale.toFixed(2)}x`;
+      },
+
+      onSlotTfChange() {
+        const tf = this.slotTransforms[this.selectedSlotIdx];
+        if (!tf) return;
+        tf.dx = parseInt(document.getElementById("inpSlotDx").value) || 0;
+        tf.dy = parseInt(document.getElementById("inpSlotDy").value) || 0;
+        tf.scale = parseFloat(document.getElementById("inpSlotScale").value) || 1.0;
+        document.getElementById("valSlotDx").textContent = `${tf.dx}px`;
+        document.getElementById("valSlotDy").textContent = `${tf.dy}px`;
+        document.getElementById("valSlotScale").textContent = `${tf.scale.toFixed(2)}x`;
+        this.renderPreview();
+      },
+
+      resetCurrentSlotTf() {
+        if (this.slotTransforms[this.selectedSlotIdx]) {
+          this.slotTransforms[this.selectedSlotIdx] = { dx: 0, dy: 0, scale: 1.0 };
+          this.loadSlotTfToUi();
+          this.renderPreview();
+        }
+      },
+
+      morphAlpha(srcCanvas, deltaPx) {
+        if (deltaPx === 0) return srcCanvas;
+        const w = srcCanvas.width, h = srcCanvas.height;
+        let cur = this.createCanvas(w, h);
+        cur.getContext("2d").drawImage(srcCanvas, 0, 0);
+        const steps = Math.abs(deltaPx);
+        const dilate = deltaPx > 0;
+
+        for (let s = 0; s < steps; s++) {
+          const srcD = cur.getContext("2d").getImageData(0, 0, w, h).data;
+          const dstImg = cur.getContext("2d").createImageData(w, h);
+          const dstD = dstImg.data;
+          for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+              let bestA = dilate ? 0 : 255;
+              let bestIdx = (y * w + x) * 4;
+              for (let dy = -1; dy <= 1; dy++) {
+                for (let dx = -1; dx <= 1; dx++) {
+                  const nx = x + dx, ny = y + dy;
+                  if (nx >= 0 && nx < w && ny >= 0 && ny < h) {
+                    const idx = (ny * w + nx) * 4;
+                    const a = srcD[idx + 3];
+                    if (dilate ? a > bestA : a < bestA) {
+                      bestA = a;
+                      if (dilate && a > 0) bestIdx = idx;
+                    }
+                  }
+                }
+              }
+              const oIdx = (y * w + x) * 4;
+              dstD[oIdx] = srcD[bestIdx];
+              dstD[oIdx + 1] = srcD[bestIdx + 1];
+              dstD[oIdx + 2] = srcD[bestIdx + 2];
+              dstD[oIdx + 3] = bestA;
+            }
+          }
+          cur.getContext("2d").putImageData(dstImg, 0, 0);
+        }
+        return cur;
+      },
+
+      processCell(cellCanvas) {
+        const c = this.cfg;
+        const w = cellCanvas.width, h = cellCanvas.height;
+        let out = this.createCanvas(w, h);
+        const ctx = out.getContext("2d");
+        ctx.drawImage(cellCanvas, 0, 0);
+
+        if (c.useChroma) {
+          const imgData = ctx.getImageData(0, 0, w, h);
+          const d = imgData.data;
+          const [kr, kg, kb] = this.hexToRgb(c.keyHex);
+          const minCut = c.tolMin;
+          const spread = Math.max(1, c.tolSpread);
+
+          for (let i = 0; i < d.length; i += 4) {
+            const dist = Math.hypot(d[i] - kr, d[i + 1] - kg, d[i + 2] - kb);
+            const factor = Math.max(0, Math.min(1, (dist - minCut) / spread));
+            d[i + 3] = Math.round(d[i + 3] * factor);
+          }
+          ctx.putImageData(imgData, 0, 0);
+
+          if (c.erodePx > 0) {
+            out = this.morphAlpha(out, -c.erodePx);
+          }
+
+          // 깎인 경계 안쪽(Inward) & 바깥쪽(Outward) 단색 채우기
+          if (c.useBorderFill && (c.inThick > 0 || c.outThick > 0)) {
+            const [fr, fg, fb] = this.hexToRgb(c.borderHex);
+            if (c.inThick > 0) {
+              const innerCore = this.morphAlpha(out, -c.inThick);
+              const coreD = innerCore.getContext("2d").getImageData(0, 0, w, h).data;
+              const oCtx = out.getContext("2d");
+              const oImg = oCtx.getImageData(0, 0, w, h);
+              for (let i = 0; i < oImg.data.length; i += 4) {
+                const rimA = Math.max(0, oImg.data[i + 3] - coreD[i + 3]);
+                if (rimA > 20) {
+                  const ratio = rimA / 255;
+                  oImg.data[i] = Math.round(oImg.data[i] * (1 - ratio) + fr * ratio);
+                  oImg.data[i + 1] = Math.round(oImg.data[i + 1] * (1 - ratio) + fg * ratio);
+                  oImg.data[i + 2] = Math.round(oImg.data[i + 2] * (1 - ratio) + fb * ratio);
+                }
+              }
+              oCtx.putImageData(oImg, 0, 0);
+            }
+            if (c.outThick > 0) {
+              const pad = c.outThick + 2;
+              const padded = this.createCanvas(w + pad * 2, h + pad * 2);
+              padded.getContext("2d").drawImage(out, pad, pad);
+              const dilated = this.morphAlpha(padded, c.outThick);
+              const dCtx = dilated.getContext("2d");
+              const dImg = dCtx.getImageData(0, 0, dilated.width, dilated.height);
+              for (let i = 0; i < dImg.data.length; i += 4) {
+                if (dImg.data[i + 3] > 0) {
+                  dImg.data[i] = fr;
+                  dImg.data[i + 1] = fg;
+                  dImg.data[i + 2] = fb;
+                }
+              }
+              dCtx.putImageData(dImg, 0, 0);
+              dCtx.drawImage(padded, 0, 0);
+              const cropped = this.createCanvas(w, h);
+              cropped.getContext("2d").drawImage(dilated, pad, pad, w, h, 0, 0, w, h);
+              out = cropped;
+            }
+          }
+        }
+        return out;
+      },
+
+      getBoundingBox(canvas) {
+        const w = canvas.width, h = canvas.height;
+        const d = canvas.getContext("2d").getImageData(0, 0, w, h).data;
+        let minX = w, minY = h, maxX = -1, maxY = -1;
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            if (d[(y * w + x) * 4 + 3] > 10) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+            }
+          }
+        }
+        return maxX >= minX ? { x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 } : null;
+      },
+
+      extractRawCell(slotIdx) {
+        const cols = this.cfg.cols;
+        const r = Math.floor(slotIdx / cols);
+        const c = slotIdx % cols;
+        const inset = 2;
+        const x1 = Math.round(this.vLines[c]) + inset;
+        const y1 = Math.round(this.hLines[r]) + inset;
+        const cw = Math.max(1, Math.round(this.vLines[c + 1] - inset - x1));
+        const ch = Math.max(1, Math.round(this.hLines[r + 1] - inset - y1));
+        const cell = this.createCanvas(cw, ch);
+        cell.getContext("2d").drawImage(this.sheetImg, x1, y1, cw, ch, 0, 0, cw, ch);
+        return cell;
+      },
+
+      computeSlotCanvas(slotIdx) {
+        const c = this.cfg;
+        const out = this.createCanvas(c.w, c.h);
+        if (!this.sheetImg) return out;
+
+        // #01 슬롯 기준 높이 계산
+        const refProc = this.processCell(this.extractRawCell(0));
+        const refBbox = this.getBoundingBox(refProc);
+        const refH = refBbox ? refBbox.h : c.targetH;
+
+        const proc = slotIdx === 0 ? refProc : this.processCell(this.extractRawCell(slotIdx));
+        const bbox = this.getBoundingBox(proc);
+        if (!bbox) return out;
+
+        const tf = this.slotTransforms[slotIdx] || { dx: 0, dy: 0, scale: 1.0 };
+        const pad = c.usePad ? c.pad : 0;
+        const availW = Math.max(16, c.w - pad * 2);
+        const availH = Math.max(16, c.h - pad * 2);
+
+        let baseScale = 1.0;
+        if (c.sizeMode === "ref01") baseScale = refH / bbox.h;
+        else if (c.sizeMode === "fixed") baseScale = c.targetH / bbox.h;
+
+        let nw = Math.max(1, Math.round(bbox.w * baseScale * tf.scale));
+        let nh = Math.max(1, Math.round(bbox.h * baseScale * tf.scale));
+        if (nw > availW || nh > availH) {
+          const fit = Math.min(availW / nw, availH / nh);
+          nw = Math.max(1, Math.round(nw * fit));
+          nh = Math.max(1, Math.round(nh * fit));
+        }
+
+        const px = Math.round((c.w - nw) / 2 + tf.dx);
+        const py = c.bottomAlign
+          ? Math.round(c.h - pad - nh + tf.dy)
+          : Math.round((c.h - nh) / 2 + tf.dy);
+
+        const oCtx = out.getContext("2d");
+        oCtx.imageSmoothingEnabled = true;
+        oCtx.imageSmoothingQuality = "high";
+        oCtx.drawImage(proc, bbox.x, bbox.y, bbox.w, bbox.h, px, py, nw, nh);
+        return out;
+      },
+
+      renderPreview() {
+        const slotCanvas = this.computeSlotCanvas(this.selectedSlotIdx);
+        const pv = document.getElementById("previewCanvas");
+        pv.width = slotCanvas.width;
+        pv.height = slotCanvas.height;
+        pv.getContext("2d").drawImage(slotCanvas, 0, 0);
+        document.getElementById("lblSlotInfo").textContent =
+          `슬롯 #${String(this.selectedSlotIdx + 1).padStart(2, "0")} (${slotCanvas.width}×${slotCanvas.height}px)`;
+      },
+
+      renderSheet() {
+        const sc = document.getElementById("sheetCanvas");
+        const ctx = sc.getContext("2d");
+        if (!this.sheetImg) {
+          sc.width = 520;
+          sc.height = 360;
+          ctx.fillStyle = "#020617";
+          ctx.fillRect(0, 0, 520, 360);
+          ctx.fillStyle = "#64748b";
+          ctx.font = "bold 13px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText("상단의 [📂 시트 이미지 열기] 또는 [✨ 샘플 시트]를 눌러주세요", 260, 180);
+          return;
+        }
+
+        const img = this.sheetImg;
+        sc.width = img.width;
+        sc.height = img.height;
+        ctx.drawImage(img, 0, 0);
+
+        const lw = Math.max(2, Math.round(img.width / 420));
+        ctx.lineWidth = lw;
+
+        this.vLines.forEach((vx, idx) => {
+          ctx.strokeStyle = (idx === 0 || idx === this.vLines.length - 1) ? "#38bdf8" : "#facc15";
+          ctx.beginPath();
+          ctx.moveTo(vx, 0);
+          ctx.lineTo(vx, img.height);
+          ctx.stroke();
+        });
+        this.hLines.forEach((hy, idx) => {
+          ctx.strokeStyle = (idx === 0 || idx === this.hLines.length - 1) ? "#38bdf8" : "#facc15";
+          ctx.beginPath();
+          ctx.moveTo(0, hy);
+          ctx.lineTo(img.width, hy);
+          ctx.stroke();
+        });
+
+        const { rows, cols } = this.cfg;
+        ctx.font = `bold ${Math.max(12, Math.round(img.width / 45))}px sans-serif`;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const idx = r * cols + c;
+            const x1 = this.vLines[c], y1 = this.hLines[r];
+            const x2 = this.vLines[c + 1], y2 = this.hLines[r + 1];
+            if (idx === this.selectedSlotIdx) {
+              ctx.strokeStyle = "#f43f5e";
+              ctx.lineWidth = Math.max(3, Math.round(img.width / 260));
+              ctx.strokeRect(x1 + 2, y1 + 2, x2 - x1 - 4, y2 - y1 - 4);
+            }
+            ctx.fillStyle = "#facc15";
+            ctx.fillText(`#${String(idx + 1).padStart(2, "0")}`, x1 + 6, y1 + 6);
+          }
+        }
+      },
+
+      exportSinglePng() {
+        const c = this.computeSlotCanvas(this.selectedSlotIdx);
+        const a = document.createElement("a");
+        a.download = `${String(this.selectedSlotIdx + 1).padStart(2, "0")}.png`;
+        a.href = c.toDataURL("image/png");
+        a.click();
+        this.setStatus(`슬롯 #${String(this.selectedSlotIdx + 1).padStart(2, "0")} PNG 저장 완료!`, "#34d399");
+      },
+
+      async exportAllZip() {
+        if (!this.sheetImg) {
+          this.setStatus("먼저 시트 이미지를 열거나 샘플 시트를 불러오세요.", "#f87171");
+          return;
+        }
+        const zip = new JSZip();
+        const total = this.cfg.rows * this.cfg.cols;
+        for (let i = 0; i < total; i++) {
+          const c = this.computeSlotCanvas(i);
+          const blob = await new Promise(res => c.toBlob(res, "image/png"));
+          zip.file(`${String(i + 1).padStart(2, "0")}.png`, blob);
+        }
+        const outBlob = await zip.generateAsync({ type: "blob" });
+        const a = document.createElement("a");
+        a.download = "goshikoni_stickers_lite.zip";
+        a.href = URL.createObjectURL(outBlob);
+        a.click();
+        this.setStatus(`총 ${total}개의 스티커 PNG가 ZIP으로 일괄 저장되었습니다!`, "#34d399");
+      }
+    };
+
+    // 시트 캔버스 마우스/터치 이벤트 (스포이드 + 노란 분할선 드래그 + 슬롯 선택)
+    const sheetEl = document.getElementById("sheetCanvas");
+    sheetEl.addEventListener("pointerdown", (e) => {
+      if (!SlicerLite.sheetImg) return;
+      const rect = sheetEl.getBoundingClientRect();
+      const ix = ((e.clientX - rect.left) / rect.width) * SlicerLite.sheetImg.width;
+      const iy = ((e.clientY - rect.top) / rect.height) * SlicerLite.sheetImg.height;
+
+      if (SlicerLite.eyedropperActive) {
+        const tmp = SlicerLite.createCanvas(SlicerLite.sheetImg.width, SlicerLite.sheetImg.height);
+        tmp.getContext("2d").drawImage(SlicerLite.sheetImg, 0, 0);
+        const px = Math.max(0, Math.min(tmp.width - 1, Math.floor(ix)));
+        const py = Math.max(0, Math.min(tmp.height - 1, Math.floor(iy)));
+        const d = tmp.getContext("2d").getImageData(px, py, 1, 1).data;
+        const hex = SlicerLite.rgbToHex(d[0], d[1], d[2]);
+        document.getElementById("colKey").value = hex;
+        SlicerLite.toggleEyedropper();
+        SlicerLite.syncAndRender();
+        SlicerLite.setStatus(`💉 배경색 추출 완료: ${hex}`, "#34d399");
+        return;
+      }
+
+      const tol = Math.max(8, SlicerLite.sheetImg.width / 75);
+      for (let i = 1; i < SlicerLite.vLines.length - 1; i++) {
+        if (Math.abs(ix - SlicerLite.vLines[i]) <= tol) {
+          SlicerLite.dragGuide = ["v", i];
+          return;
         }
       }
-      ctx.restore();
-      x += cw + tracking;
+      for (let i = 1; i < SlicerLite.hLines.length - 1; i++) {
+        if (Math.abs(iy - SlicerLite.hLines[i]) <= tol) {
+          SlicerLite.dragGuide = ["h", i];
+          return;
+        }
+      }
+
+      for (let r = 0; r < SlicerLite.cfg.rows; r++) {
+        if (iy >= SlicerLite.hLines[r] && iy <= SlicerLite.hLines[r + 1]) {
+          for (let c = 0; c < SlicerLite.cfg.cols; c++) {
+            if (ix >= SlicerLite.vLines[c] && ix <= SlicerLite.vLines[c + 1]) {
+              SlicerLite.selectedSlotIdx = r * SlicerLite.cfg.cols + c;
+              SlicerLite.loadSlotTfToUi();
+              SlicerLite.renderSheet();
+              SlicerLite.renderPreview();
+              return;
+            }
+          }
+        }
+      }
     });
-  };
 
-  drawLayer(18, outerColor, true);
-  drawLayer(8, innerColor, false);
-  drawLayer(0, fillColor, false);
-
-  ctx.restore();
-}
-
-function getTrimmedStickerBlob() {
-  return new Promise(resolve => {
-    const src = document.getElementById('stickerCanvas');
-    const ctx = src.getContext('2d');
-    const imgData = ctx.getImageData(0, 0, src.width, src.height);
-    const { data, width, height } = imgData;
-
-    let minX = width, minY = height, maxX = 0, maxY = 0;
-    let found = false;
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        if (data[(y * width + x) * 4 + 3] > 0) {
-          if (x < minX) minX = x;
-          if (x > maxX) maxX = x;
-          if (y < minY) minY = y;
-          if (y > maxY) maxY = y;
-          found = true;
-        }
-      }
-    }
-
-    if (!found) {
-      resolve(null);
-      return;
-    }
-
-    const pad = 12;
-    minX = Math.max(0, minX - pad);
-    minY = Math.max(0, minY - pad);
-    maxX = Math.min(width - 1, maxX + pad);
-    maxY = Math.min(height - 1, maxY + pad);
-
-    const out = document.createElement('canvas');
-    out.width = maxX - minX + 1;
-    out.height = maxY - minY + 1;
-    out.getContext('2d').drawImage(src, minX, minY, out.width, out.height, 0, 0, out.width, out.height);
-
-    out.toBlob(blob => resolve(blob), 'image/png');
-  });
-}
-
-async function downloadCurrentStickerPNG() {
-  const blob = await getTrimmedStickerBlob();
-  if (!blob) {
-    showMessage('출력할 스티커 이미지가 비어 있습니다.');
-    return;
-  }
-  const rawName = document.getElementById('previewInput').value.trim() || 'sticker';
-  const safeName = rawName.replace(/[\\/:*?"<>|]/g, '_');
-  await triggerUniversalDownload(blob, `${safeName}.png`);
-  showMessage(`'${safeName}.png' 파일이 저장되었습니다.`);
-}
-
-// 문구 리스트 UI 및 일괄 추출 로직
-function renderPhraseList() {
-  const container = document.getElementById('phraseListContainer');
-  document.getElementById('phraseListCount').textContent = stickerPhrases.length;
-  container.innerHTML = '';
-
-  if (stickerPhrases.length === 0) {
-    container.innerHTML = `<div class="text-xs text-slate-500 text-center py-4">등록된 문구가 없습니다. 위 입력창에서 문구를 추가하거나 1번 입력창에서 가져오세요.</div>`;
-    return;
-  }
-
-  stickerPhrases.forEach((item, index) => {
-    const isSelected = (item.id === selectedPhraseId);
-    const row = document.createElement('div');
-    row.className = `flex items-center justify-between gap-2 px-3 py-2 rounded-lg border transition cursor-pointer ${
-      isSelected
-        ? 'bg-rose-950/35 border-rose-500/80 shadow-sm'
-        : 'bg-slate-900/90 border-slate-800 hover:border-slate-600'
-    }`;
-
-    row.onclick = (e) => {
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON') return;
-      selectPhraseItem(item.id);
-    };
-
-    const left = document.createElement('div');
-    left.className = 'flex items-center gap-2.5 flex-1 min-w-0';
-
-    const cb = document.createElement('input');
-    cb.type = 'checkbox';
-    cb.checked = item.checked;
-    cb.className = 'accent-rose-500 rounded cursor-pointer';
-    cb.onchange = () => { item.checked = cb.checked; };
-
-    const numBadge = document.createElement('span');
-    numBadge.className = `text-[11px] font-mono ${isSelected ? 'text-rose-400 font-bold' : 'text-slate-500'}`;
-    numBadge.textContent = String(index + 1).padStart(2, '0');
-
-    const label = document.createElement('span');
-    label.className = `text-xs font-semibold truncate ${isSelected ? 'text-white' : 'text-slate-200'}`;
-    label.textContent = item.text || '(빈 문구)';
-
-    left.append(cb, numBadge, label);
-
-    if (item.modified) {
-      const modBadge = document.createElement('span');
-      modBadge.className = 'shrink-0 bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold px-1.5 py-0.5 rounded';
-      modBadge.textContent = '수정됨';
-      left.appendChild(modBadge);
-    }
-
-    const actions = document.createElement('div');
-    actions.className = 'flex items-center gap-1.5 shrink-0';
-
-    const saveOneBtn = document.createElement('button');
-    saveOneBtn.className = 'bg-rose-600/80 hover:bg-rose-500 text-white px-2 py-1 rounded text-[11px] font-semibold transition';
-    saveOneBtn.textContent = 'PNG';
-    saveOneBtn.onclick = async () => {
-      selectPhraseItem(item.id);
-      await downloadCurrentStickerPNG();
-    };
-
-    const delBtn = document.createElement('button');
-    delBtn.className = 'bg-slate-800 hover:bg-red-900/80 text-slate-400 hover:text-red-300 px-2 py-1 rounded text-[11px] transition';
-    delBtn.textContent = '✕';
-    delBtn.onclick = () => {
-      stickerPhrases = stickerPhrases.filter(p => p.id !== item.id);
-      if (selectedPhraseId === item.id) {
-        if (stickerPhrases.length > 0) {
-          selectPhraseItem(stickerPhrases[0].id);
-        } else {
-          selectedPhraseId = null;
-          document.getElementById('editingBadge').textContent = '자유 편집 모드';
-        }
-      }
-      renderPhraseList();
-    };
-
-    actions.append(saveOneBtn, delBtn);
-    row.append(left, actions);
-    container.appendChild(row);
-  });
-}
-
-function addPhraseToList() {
-  const input = document.getElementById('newPhraseInput');
-  const val = input.value.trim();
-  if (!val) return;
-  const newId = Date.now() + Math.random();
-  stickerPhrases.push({
-    id: newId,
-    text: val,
-    originalText: val,
-    checked: true,
-    modified: false,
-    style: getDefaultStyle()
-  });
-  input.value = '';
-  selectPhraseItem(newId);
-  showMessage(`'${val}' 문구가 리스트에 추가되었습니다.`);
-}
-
-function clearPhraseList() {
-  if (stickerPhrases.length === 0) return;
-  stickerPhrases = [];
-  selectedPhraseId = null;
-  document.getElementById('editingBadge').textContent = '자유 편집 모드';
-  renderPhraseList();
-  showMessage('스티커 문구 리스트를 전체 초기화했습니다.');
-}
-
-function syncListFromSource() {
-  const lines = document.getElementById('sourceText').value
-    .split('\n')
-    .map(l => l.trim())
-    .filter(l => l.length > 0);
-  if (lines.length === 0) {
-    showMessage('1번 입력창에 가져올 문구가 없습니다.');
-    return;
-  }
-  const existingTexts = new Set(stickerPhrases.map(p => p.text));
-  let added = 0;
-  lines.forEach((line, idx) => {
-    if (!existingTexts.has(line)) {
-      stickerPhrases.push({
-        id: Date.now() + idx + Math.random(),
-        text: line,
-        originalText: line,
-        checked: true,
-        modified: false,
-        style: getDefaultStyle()
-      });
-      existingTexts.add(line);
-      added++;
-    }
-  });
-  if (selectedPhraseId === null && stickerPhrases.length > 0) {
-    selectPhraseItem(stickerPhrases[0].id);
-  } else {
-    renderPhraseList();
-  }
-  showMessage(`1번 입력창에서 새 문구 ${added}개를 리스트에 추가했습니다.`);
-}
-
-async function batchDownloadPhrases() {
-  const targets = stickerPhrases.filter(p => p.checked && p.text.trim().length > 0);
-  if (targets.length === 0) {
-    showMessage('일괄 다운로드할 문구가 체크되어 있지 않습니다.');
-    return;
-  }
-
-  showMessage(`총 ${targets.length}개 스티커 문구 PNG 일괄 추출 시작...`);
-  for (let i = 0; i < targets.length; i++) {
-    const item = targets[i];
-    renderStickerPreview(item.text, item.style);
-    const blob = await getTrimmedStickerBlob();
-    if (blob) {
-      const idxPrefix = String(i + 1).padStart(2, '0');
-      const safeName = item.text.replace(/[\\/:*?"<>|]/g, '_');
-      await triggerUniversalDownload(blob, `${idxPrefix}_${safeName}.png`);
-      await new Promise(r => setTimeout(r, 320));
-    }
-  }
-
-  if (selectedPhraseId !== null) {
-    const currentItem = stickerPhrases.find(p => p.id === selectedPhraseId);
-    if (currentItem) renderStickerPreview(currentItem.text, currentItem.style);
-  }
-  showMessage(`완료! ${targets.length}개의 투명 PNG 스티커 소품이 다운로드되었습니다.`);
-}
-
-// ================= 5. 프로젝트 JSON 저장/로드 =================
-function saveProjectJSON() {
-  const payload = {
-    version: '1.9',
-    fontName: document.getElementById('fontName').value,
-    sourceText: document.getElementById('sourceText').value,
-    glyphStore,
-    stickerPhrases
-  };
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-  const name = (payload.fontName || 'oniverse_font') + '.json';
-  triggerUniversalDownload(blob, name);
-  showMessage('손글씨 및 문구 리스트 프로젝트(.json)가 저장되었습니다.');
-}
-
-function loadProjectJSON(event) {
-  const file = event.target.files[0];
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = e => {
-    try {
-      const data = JSON.parse(e.target.result);
-      if (data.fontName) document.getElementById('fontName').value = data.fontName;
-      if (data.sourceText) document.getElementById('sourceText').value = data.sourceText;
-      Object.keys(glyphStore).forEach(k => delete glyphStore[k]);
-      Object.assign(glyphStore, data.glyphStore || {});
-      if (Array.isArray(data.stickerPhrases)) {
-        stickerPhrases = data.stickerPhrases.map(p => ({
-          ...p,
-          originalText: p.originalText !== undefined ? p.originalText : p.text,
-          modified: Boolean(p.modified),
-          style: { ...getDefaultStyle(), ...(p.style || {}) }
-        }));
-      }
-      extractChars();
-      if (stickerPhrases.length > 0) {
-        selectPhraseItem(stickerPhrases[0].id);
+    sheetEl.addEventListener("pointermove", (e) => {
+      if (!SlicerLite.dragGuide || !SlicerLite.sheetImg) return;
+      const rect = sheetEl.getBoundingClientRect();
+      const [axis, idx] = SlicerLite.dragGuide;
+      if (axis === "v") {
+        const nx = ((e.clientX - rect.left) / rect.width) * SlicerLite.sheetImg.width;
+        SlicerLite.vLines[idx] = Math.max(SlicerLite.vLines[idx - 1] + 8, Math.min(SlicerLite.vLines[idx + 1] - 8, nx));
       } else {
-        renderPhraseList();
+        const ny = ((e.clientY - rect.top) / rect.height) * SlicerLite.sheetImg.height;
+        SlicerLite.hLines[idx] = Math.max(SlicerLite.hLines[idx - 1] + 8, Math.min(SlicerLite.hLines[idx + 1] - 8, ny));
       }
-      showMessage('프로젝트 파일을 성공적으로 불러왔습니다.');
-    } catch (err) {
-      showMessage('올바른 프로젝트 JSON 파일이 아닙니다.');
-    }
-  };
-  reader.readAsText(file);
-  event.target.value = '';
-}
-
-// ================= 6. 진짜 벡터 OTF 폰트 컴파일 & 다운로드 =================
-function exportOTF() {
-  if (typeof opentype === 'undefined') {
-    showMessage('폰트 엔진(opentype.js) 로딩 중입니다. 잠시 후 다시 시도하세요.');
-    return;
-  }
-
-  const fontName = (document.getElementById('fontName').value.trim() || 'GoshikoniHand').replace(/[^a-zA-Z0-9_-]/g, '');
-  const unitsPerEm = 1000;
-  const ascender = 800;
-  const descender = -200;
-
-  const notdefGlyph = new opentype.Glyph({
-    name: '.notdef',
-    unicode: 0,
-    advanceWidth: 650,
-    path: new opentype.Path()
-  });
-
-  const spaceGlyph = new opentype.Glyph({
-    name: 'space',
-    unicode: 32,
-    advanceWidth: 420,
-    path: new opentype.Path()
-  });
-
-  const glyphs = [notdefGlyph, spaceGlyph];
-  let compiledCount = 0;
-
-  activeChars.forEach(ch => {
-    const strokes = glyphStore[ch];
-    if (!strokes || strokes.length === 0) return;
-
-    const path = new opentype.Path();
-    const scale = unitsPerEm / 150;
-
-    strokes.forEach(st => {
-      if (!st.points || st.points.length === 0) return;
-      const halfThick = (st.size * scale) * 0.42;
-
-      if (st.points.length === 1) {
-        const cx = st.points[0].x * scale;
-        const cy = ascender - (st.points[0].y * scale);
-        addCircleToPath(path, cx, cy, halfThick);
-      } else {
-        const leftPts = [];
-        const rightPts = [];
-
-        for (let i = 0; i < st.points.length; i++) {
-          const p = st.points[i];
-          const prev = st.points[Math.max(0, i - 1)];
-          const next = st.points[Math.min(st.points.length - 1, i + 1)];
-
-          let dx = next.x - prev.x;
-          let dy = next.y - prev.y;
-          const len = Math.hypot(dx, dy) || 1;
-          dx /= len;
-          dy /= len;
-
-          const nx = -dy;
-          const ny = dx;
-
-          const cx = p.x * scale;
-          const cy = ascender - (p.y * scale);
-
-          leftPts.push({ x: cx + nx * halfThick, y: cy - ny * halfThick });
-          rightPts.push({ x: cx - nx * halfThick, y: cy + ny * halfThick });
-        }
-
-        path.moveTo(leftPts[0].x, leftPts[0].y);
-        for (let i = 1; i < leftPts.length; i++) {
-          path.lineTo(leftPts[i].x, leftPts[i].y);
-        }
-        for (let i = rightPts.length - 1; i >= 0; i--) {
-          path.lineTo(rightPts[i].x, rightPts[i].y);
-        }
-        path.close();
-
-        const startX = st.points[0].x * scale;
-        const startY = ascender - (st.points[0].y * scale);
-        const endX = st.points[st.points.length - 1].x * scale;
-        const endY = ascender - (st.points[st.points.length - 1].y * scale);
-        addCircleToPath(path, startX, startY, halfThick);
-        addCircleToPath(path, endX, endY, halfThick);
-      }
+      SlicerLite.renderSheet();
+      SlicerLite.renderPreview();
     });
 
-    const codePoint = ch.codePointAt(0);
-    glyphs.push(new opentype.Glyph({
-      name: 'uni' + codePoint.toString(16).toUpperCase().padStart(4, '0'),
-      unicode: codePoint,
-      advanceWidth: 820,
-      path
-    }));
-    compiledCount++;
-  });
+    window.addEventListener("pointerup", () => {
+      SlicerLite.dragGuide = null;
+    });
 
-  if (compiledCount === 0) {
-    showMessage('먼저 최소 1글자 이상 손글씨를 그려주세요!');
-    return;
-  }
-
-  const font = new opentype.Font({
-    familyName: fontName,
-    styleName: 'Regular',
-    unitsPerEm,
-    ascender,
-    descender,
-    glyphs
-  });
-
-  const arrayBuffer = font.toArrayBuffer();
-  const blob = new Blob([arrayBuffer], { type: 'font/otf' });
-  triggerUniversalDownload(blob, `${fontName}.otf`);
-  showMessage(`성공! '${fontName}.otf' (${compiledCount}자 포함) 파일이 생성되었습니다.`);
-}
-
-function addCircleToPath(path, cx, cy, r) {
-  const k = 0.5522847498 * r;
-  path.moveTo(cx, cy + r);
-  path.bezierCurveTo(cx + k, cy + r, cx + r, cy + k, cx + r, cy);
-  path.bezierCurveTo(cx + r, cy - k, cx + k, cy - r, cx, cy - r);
-  path.bezierCurveTo(cx - k, cy - r, cx - r, cy - k, cx - r, cy);
-  path.bezierCurveTo(cx - r, cy + k, cx - k, cy + r, cx, cy + r);
-  path.close();
-}
-
-// 초기 실행
-window.addEventListener('DOMContentLoaded', () => {
-  extractChars();
-  if (stickerPhrases.length > 0) {
-    selectPhraseItem(stickerPhrases[0].id);
-  } else {
-    renderPhraseList();
-  }
-});
-</script>
+    SlicerLite.resetGridLines();
+  </script>
 </body>
 </html>
